@@ -150,7 +150,7 @@ class EventReminderService
             }
 
             $to       = str_replace('+', '', trim($mobile));
-            $sendType = ($eventUser->send_type === 'meta') ? 'old_send' : 'new_send';
+            $sendType = ($templateName === 'reminder' || $eventUser->send_type === 'meta') ? 'old_send' : 'new_send';
 
             if ($sendType === 'old_send') {
                 $sent = self::sendViaMeta(

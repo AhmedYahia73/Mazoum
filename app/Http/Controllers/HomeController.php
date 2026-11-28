@@ -369,6 +369,9 @@ class HomeController extends Controller
             ?? data_get($value, 'messages.0.interactive.button_reply.id')
             ?? data_get($value, 'messages.0.interactive.list_reply.id')
             ?? data_get($value, 'messages.0.button.text');
+        if (in_array(trim((string) $buttonPayload), ['تفاصيـل المناسبـة', 'تفاصيل المناسبة'], true)) {
+            $buttonPayload = 'event_details';
+        }
         $contextId = data_get($value, 'messages.0.context.id');
 
         if ($buttonPayload) {

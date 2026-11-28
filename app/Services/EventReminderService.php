@@ -332,6 +332,17 @@ class EventReminderService
                             ['type' => 'text', 'text' => $cleanParam($param3)],
                         ],
                     ],
+                    [
+                        'type'       => 'button',
+                        'sub_type'   => 'quick_reply',
+                        'index'      => '0',
+                        'parameters' => [
+                            [
+                                'type'    => 'payload',
+                                'payload' => 'event_details',
+                            ],
+                        ],
+                    ],
                 ],
             ],
         ];

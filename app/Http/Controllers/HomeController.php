@@ -296,7 +296,7 @@ class HomeController extends Controller
             }
 
             $chatRecordForReminder = WattsChatModel::where('message_id', $message_id)->first();
-            $isReminderTemplate = ($chatRecordForReminder && $chatRecordForReminder->template_name === 'car_msg3_');
+            $isReminderTemplate = ($chatRecordForReminder && in_array($chatRecordForReminder->template_name, ['car_msg3_', 'reminder'], true));
 
             foreach ($events_users as $user_event) {
                 $user_event->update([
@@ -1275,7 +1275,7 @@ class HomeController extends Controller
                 }
 
                 $chatRecordLegacy = WattsChatModel::where('message_id', $message_id)->first();
-                if ($chatRecordLegacy && $chatRecordLegacy->template_name === 'car_msg3_' && ($status == 'delivered' || $status == 'read')) {
+                if ($chatRecordLegacy && in_array($chatRecordLegacy->template_name, ['car_msg3_', 'reminder'], true) && ($status == 'delivered' || $status == 'read')) {
                     $user_event->update([ 'remember' => 1 ]);
                 }
             }

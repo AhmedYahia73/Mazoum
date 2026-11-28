@@ -83,6 +83,7 @@ class EventReminderService
      * @param  int            $batchDelay
      * @param  string         $logPrefix
      * @param  callable|null  $outputCallback  function(string $level, string $message): void
+     * @param  string         $templateName    'car_msg3_' (الافتراضي مع صورة وزر) أو 'reminder' (أداة مساعدة بدون صورة)
      * @return array{processed: int, accepted: int, failed: int}
      */
     public static function sendRemindersForEvent(
@@ -91,7 +92,8 @@ class EventReminderService
         int $delayPerMsg = 2,
         int $batchDelay = 300,
         string $logPrefix = 'EventReminderService',
-        ?callable $outputCallback = null
+        ?callable $outputCallback = null,
+        string $templateName = 'car_msg3_'
     ): array {
         $emit = function (string $level, string $message) use ($logPrefix, $outputCallback): void {
             Log::{$level}("{$logPrefix}: {$message}");
@@ -121,10 +123,11 @@ class EventReminderService
         $phone_numer_id = self::getPhoneId($event->phone_setting_id, $whatsSetting['phone_numer_id'] ?? null);
         $url_image      = WhatsAppMediaOptimizerService::getOptimizedEventHeaderImage($event);
         $url_button     = '?q=' . ($event->lat ?? '0') . ',' . ($event->long ?? '0');
-        $template_name  = 'car_msg3_';
+        $template_name  = $templateName;
         $language       = 'ar';
 
         Log::info("{$logPrefix}: إعدادات الإرسال للحدث ID: {$event->id}", [
+            'template_name'    => $template_name,
             'phone_setting_id' => $event->phone_setting_id,
             'phone_numer_id'   => $phone_numer_id,
             'country_code'     => $event->country_code,
@@ -221,18 +224,31 @@ class EventReminderService
         callable $emit
     ): bool {
         try {
-            $response = SendCarMsgTemplate(
-                $to,
-                $templateName,
-                $language,
-                $urlImage,
-                $event->name,    // {{1}} اسم المناسبة
-                $formattedTime,  // {{2}} الوقت بنظام 12 ساعة AM / PM
-                $dateWithDay,    // {{3}} التاريخ + اليوم
-                $phoneNumberId,
-                $token,
-                $urlButton
-            );
+            if ($templateName === 'reminder') {
+                $response = self::sendUtilityReminderTemplate(
+                    $to,
+                    $templateName,
+                    $language,
+                    $event->name,    // {{1}} اسم المناسبة
+                    $formattedTime,  // {{2}} الوقت بنظام 12 ساعة AM / PM
+                    $dateWithDay,    // {{3}} التاريخ + اليوم
+                    $phoneNumberId,
+                    $token
+                );
+            } else {
+                $response = SendCarMsgTemplate(
+                    $to,
+                    $templateName,
+                    $language,
+                    $urlImage,
+                    $event->name,    // {{1}} اسم المناسبة
+                    $formattedTime,  // {{2}} الوقت بنظام 12 ساعة AM / PM
+                    $dateWithDay,    // {{3}} التاريخ + اليوم
+                    $phoneNumberId,
+                    $token,
+                    $urlButton
+                );
+            }
 
             $statusCode = $response ? $response->getStatusCode() : null;
             $bodyRaw    = $response ? (string) $response->getBody() : '';
@@ -274,6 +290,62 @@ class EventReminderService
             $emit('error', "❌ [{$eventUser->id}] استثناء أثناء الإرسال (old_send) للرقم {$to}: {$e->getMessage()}");
             return false;
         }
+    }
+
+    /**
+     * Send a text-only utility reminder template (3 body variables, no media header, no button).
+     */
+    private static function sendUtilityReminderTemplate(
+        string $to,
+        string $templateName,
+        string $language,
+        $param1,
+        $param2,
+        $param3,
+        $phoneNumberId,
+        ?string $token
+    ) {
+        $cleanParam = function ($val): string {
+            if (empty($val)) {
+                return '-';
+            }
+            $str = is_array($val) ? json_encode($val, JSON_UNESCAPED_UNICODE) : (string) $val;
+            $str = preg_replace('/[\r\n\t]+/', ' ', $str);
+            $str = trim(preg_replace('/\s{2,}/u', ' ', $str));
+            return $str !== '' ? $str : '-';
+        };
+
+        $payload = [
+            'messaging_product' => 'whatsapp',
+            'recipient_type'    => 'individual',
+            'to'                => $to,
+            'type'              => 'template',
+            'template'          => [
+                'name'       => $templateName,
+                'language'   => ['code' => $language],
+                'components' => [
+                    [
+                        'type'       => 'body',
+                        'parameters' => [
+                            ['type' => 'text', 'text' => $cleanParam($param1)],
+                            ['type' => 'text', 'text' => $cleanParam($param2)],
+                            ['type' => 'text', 'text' => $cleanParam($param3)],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $client = new \GuzzleHttp\Client();
+
+        return $client->post("https://graph.facebook.com/v18.0/{$phoneNumberId}/messages", [
+            'http_errors' => false,
+            'headers'     => [
+                'Authorization' => 'Bearer ' . $token,
+                'Content-Type'  => 'application/json',
+            ],
+            'json' => $payload,
+        ]);
     }
 
     /**

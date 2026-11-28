@@ -72,7 +72,7 @@ class RemindScheduledEventUsers extends Command
                 }
 
                 $alreadyAttemptedInDb = WattsChatModel::where('event_user_id', $user->id)
-                    ->where('template_name', 'car_msg3_')
+                    ->whereIn('template_name', ['car_msg3_', 'reminder'])
                     ->where('created_at', '>=', $user->remeber_at)
                     ->exists();
 
@@ -128,7 +128,8 @@ class RemindScheduledEventUsers extends Command
                     } else {
                         $this->info($message);
                     }
-                }
+                },
+                'reminder'
             );
         }
 

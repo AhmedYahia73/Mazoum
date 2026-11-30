@@ -16,7 +16,9 @@ class CreateUserChatsTable extends Migration
         Schema::create('user_chats', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->onUpdate('cascade')->onDelete('cascade');
-            $table->foreignId('admin_id')->nullable()->constrained('users')->onUpdate('cascade')->onDelete('set null');
+            // Admins live in the separate `admin` table, while employees live in
+            // `users`; this actor ID cannot have a single FK to either table.
+            $table->unsignedBigInteger('admin_id')->nullable();
             $table->boolean('is_admin')->default(false)->comment('false: sent by user, true: sent by admin/employee');
             $table->text('msg')->nullable();
             $table->boolean('is_admin_read')->default(false);

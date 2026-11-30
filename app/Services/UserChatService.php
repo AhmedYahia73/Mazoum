@@ -7,6 +7,7 @@ use App\Events\UserChatReadEvent;
 use App\Models\Events;
 use App\Models\User;
 use App\Models\UserChat;
+use App\Models\UserChatAttachment;
 use App\Models\UserChatSetting;
 use App\Services\UserChat\UserChatFormatter;
 use App\Traits\imageTrait;
@@ -188,7 +189,7 @@ class UserChatService
         if (!empty($clientMsgId)) {
             $existing = UserChat::where('user_id', $conversationUserId)
                 ->where('client_msg_id', $clientMsgId)
-                ->with(['replyTo', 'reactions', 'favorites'])
+                ->with(['replyTo', 'reactions', 'favorites', 'attachments'])
                 ->first();
             if ($existing) {
                 return $existing;
@@ -229,6 +230,43 @@ class UserChatService
             }
         }
 
+        $attachments = [];
+        if ($imagePath) {
+            $file = $request->file('image');
+            $attachments[] = ['type' => 'image', 'path' => $imagePath, 'file' => $file];
+        }
+        foreach ((array) $request->file('images', []) as $file) {
+            if ($file instanceof UploadedFile && $file->isValid()) {
+                $attachments[] = ['type' => 'image', 'path' => $file->store('user_chats/images', 'public'), 'file' => $file];
+            }
+        }
+        foreach (['video' => 'user_chats/videos', 'document' => 'user_chats/documents'] as $field => $directory) {
+            $file = $request->file($field);
+            if ($file instanceof UploadedFile && $file->isValid()) {
+                $attachments[] = ['type' => $field, 'path' => $file->store($directory, 'public'), 'file' => $file];
+            }
+        }
+
+        $contentTypes = array_values(array_unique(array_column($attachments, 'type')));
+        if ($hasVoice) {
+            $contentTypes[] = 'voice';
+        }
+        if ($request->filled('location.lat')) {
+            $contentTypes[] = 'location';
+        }
+        if ($request->filled('contact.name')) {
+            $contentTypes[] = 'contact';
+        }
+        if ($request->filled('msg')) {
+            $contentTypes[] = 'text';
+        }
+        $contentTypes = array_values(array_unique($contentTypes));
+        $messageType = count($contentTypes) > 1 ? 'mixed' : ($contentTypes[0] ?? 'text');
+        $location = $request->input('location');
+        if (is_array($location) && !empty($location['is_live']) && !empty($location['live_duration'])) {
+            $location['live_expires_at'] = now()->addMinutes((int) $location['live_duration'])->toIso8601String();
+        }
+
         $now = now();
         $chat = UserChat::create([
             'client_msg_id' => $clientMsgId,
@@ -237,6 +275,9 @@ class UserChatService
             'reply_to_id'   => $replyToId ?: null,
             'is_admin'      => $isAdmin,
             'msg'           => $msg,
+            'message_type' => $messageType,
+            'location'      => $location,
+            'contact'       => $request->input('contact'),
             'is_admin_read' => $isAdmin,
             'admin_read_at' => $isAdmin ? $now : null,
             'is_user_read'  => !$isAdmin,
@@ -246,7 +287,22 @@ class UserChatService
             'expires_at'    => $this->resolveExpiresAt($conversationUserId),
         ]);
 
-        $chat->load(['replyTo', 'reactions', 'favorites']);
+        foreach ($attachments as $attachment) {
+            $file = $attachment['file'];
+            UserChatAttachment::create([
+                'user_chat_id' => $chat->id,
+                'type'         => $attachment['type'],
+                'path'         => $attachment['path'],
+                'original_name'=> $file->getClientOriginalName(),
+                'mime_type'    => $file->getMimeType() ?: $file->getClientMimeType(),
+                'size'         => $file->getSize(),
+                'metadata'     => in_array($attachment['type'], ['image', 'video'], true) && $request->filled('quality')
+                    ? ['quality' => $request->input('quality')]
+                    : null,
+            ]);
+        }
+
+        $chat->load(['replyTo', 'reactions', 'favorites', 'attachments']);
 
         UserChatEvent::dispatch($chat);
 
@@ -346,7 +402,7 @@ class UserChatService
         }
 
         $messages = $baseQuery
-            ->with(['replyTo', 'reactions', 'favorites'])
+            ->with(['replyTo', 'reactions', 'favorites', 'attachments'])
             ->orderBy('id', 'asc')
             ->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (UserChat $m) => UserChatFormatter::formatMessage($m, $identity['type'], $identity['id']));

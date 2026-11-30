@@ -29,6 +29,45 @@ class UserChatController extends Controller
         $this->agoraService = $agoraService;
     }
 
+    protected function messagePayloadRules(bool $adminSide = false): array
+    {
+        $rules = [
+            'client_msg_id' => ['nullable', 'string', 'max:64'],
+            'reply_to_id'   => ['nullable', 'integer'],
+            'msg'           => ['nullable', 'string'],
+            'image'         => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:20480'],
+            'voice'         => ['nullable', 'file', 'max:51200'],
+            'images'        => ['nullable', 'array', 'max:10'],
+            'images.*'      => ['file', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:20480'],
+            'video'         => ['nullable', 'file', 'mimes:mp4,mov,webm,mkv', 'max:102400'],
+            'document'      => ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,csv,ppt,pptx,txt,odt,ods', 'max:51200'],
+            'quality'       => ['nullable', 'in:standard,hd'],
+            'location'      => ['nullable', 'array'],
+            'location.lat'  => ['required_with:location', 'numeric', 'between:-90,90'],
+            'location.lng'  => ['required_with:location', 'numeric', 'between:-180,180'],
+            'location.address' => ['nullable', 'string', 'max:500'],
+            'location.is_live' => ['nullable', 'boolean'],
+            'location.live_duration' => ['nullable', 'integer', 'min:1', 'max:1440'],
+            'contact'       => ['nullable', 'array'],
+            'contact.name'  => ['required_with:contact', 'string', 'max:150'],
+            'contact.phone' => ['required_with:contact', 'string', 'max:40'],
+        ];
+
+        if ($adminSide) {
+            $rules['user_id'] = ['required', 'exists:users,id'];
+        }
+
+        return $rules;
+    }
+
+    protected function hasMessagePayload(Request $request): bool
+    {
+        return $request->filled('msg') || $request->hasFile('image') || $request->hasFile('voice')
+            || $request->hasFile('video') || $request->hasFile('document')
+            || $request->hasFile('images') || $request->filled('location.lat')
+            || $request->filled('contact.name');
+    }
+
     /*
     |--------------------------------------------------------------------------
     | User Side Endpoints
@@ -49,19 +88,13 @@ class UserChatController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        $validator = Validator::make($request->all(), [
-            'client_msg_id' => ['nullable', 'string', 'max:64'],
-            'reply_to_id'   => ['nullable', 'integer'],
-            'msg'           => ['nullable', 'string'],
-            'image'         => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,gif,svg,webp', 'max:20480'],
-            'voice'         => ['nullable', 'file', 'max:51200'],
-        ]);
+        $validator = Validator::make($request->all(), $this->messagePayloadRules());
 
         if ($validator->fails()) {
             return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
         }
 
-        if (!$request->filled('msg') && !$request->hasFile('image') && !$request->hasFile('voice')) {
+        if (!$this->hasMessagePayload($request)) {
             return response()->json([
                 'status' => false,
                 'errors' => 'يجب إرسال نص أو صورة أو ملف صوتي (You must provide msg, image, or voice file).'
@@ -176,20 +209,13 @@ class UserChatController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthorized. Admin or Employee access required.'], 403);
         }
 
-        $validator = Validator::make($request->all(), [
-            'user_id'       => ['required', 'exists:users,id'],
-            'client_msg_id' => ['nullable', 'string', 'max:64'],
-            'reply_to_id'   => ['nullable', 'integer'],
-            'msg'           => ['nullable', 'string'],
-            'image'         => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,gif,svg,webp', 'max:20480'],
-            'voice'         => ['nullable', 'file', 'max:51200'],
-        ]);
+        $validator = Validator::make($request->all(), $this->messagePayloadRules(true));
 
         if ($validator->fails()) {
             return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
         }
 
-        if (!$request->filled('msg') && !$request->hasFile('image') && !$request->hasFile('voice')) {
+        if (!$this->hasMessagePayload($request)) {
             return response()->json([
                 'status' => false,
                 'errors' => 'يجب إرسال نص أو صورة أو ملف صوتي (You must provide msg, image, or voice file).'

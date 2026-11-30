@@ -20,6 +20,9 @@ class UserChat extends Model
         'forwarded_from_id',
         'is_admin',
         'msg',
+        'message_type',
+        'location',
+        'contact',
         'is_edited',
         'edited_at',
         'is_delivered',
@@ -44,6 +47,8 @@ class UserChat extends Model
 
     protected $casts = [
         'is_admin'                => 'boolean',
+        'location'                => 'array',
+        'contact'                 => 'array',
         'is_forwarded'            => 'boolean',
         'is_edited'               => 'boolean',
         'is_delivered'            => 'boolean',
@@ -109,6 +114,11 @@ class UserChat extends Model
     public function favorites()
     {
         return $this->hasMany(UserChatFavorite::class, 'user_chat_id');
+    }
+
+    public function attachments()
+    {
+        return $this->hasMany(UserChatAttachment::class, 'user_chat_id');
     }
 
     /**

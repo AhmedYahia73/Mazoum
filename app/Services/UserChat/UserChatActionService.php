@@ -34,7 +34,7 @@ class UserChatActionService
      */
     protected function findAuthorizedMessage($actor, int $messageId): UserChat
     {
-        $chat = UserChat::with(['replyTo', 'reactions', 'favorites'])->findOrFail($messageId);
+        $chat = UserChat::with(['replyTo', 'reactions', 'favorites', 'attachments'])->findOrFail($messageId);
         $identity = UserChatFormatter::resolveActorIdentity($actor);
 
         if (!$this->chatService->checkPermission($actor, $chat->user_id)) {
@@ -248,10 +248,14 @@ class UserChatActionService
             'msg'                     => null,
             'image'                   => null,
             'voice'                   => null,
+            'location'                => null,
+            'contact'                 => null,
+            'message_type'            => 'text',
             'deleted_for_everyone_at' => $now,
             'deleted_by_type'         => $identity['type'],
             'deleted_by_id'           => $identity['id'],
         ]);
+        $chat->attachments()->delete();
 
         UserChatDeletedEvent::dispatch($chat->user_id, $chat->id, $now->toIso8601String());
 
@@ -267,7 +271,7 @@ class UserChatActionService
      */
     public function forwardMessage($actor, int $messageId, array $targetUserIds): array
     {
-        $source = $this->findAuthorizedMessage($actor, $messageId);
+        $source = $this->findAuthorizedMessage($actor, $messageId)->load('attachments');
         if (!is_null($source->deleted_for_everyone_at)) {
             abort(422, 'لا يمكن إعادة توجيه رسالة محذوفة.');
         }
@@ -302,6 +306,9 @@ class UserChatActionService
                 'is_forwarded'      => true,
                 'forwarded_from_id' => $source->id,
                 'msg'               => $source->msg,
+                'message_type'     => $source->message_type,
+                'location'         => $source->location,
+                'contact'          => $source->contact,
                 'image'             => $source->image,
                 'voice'             => $source->voice,
                 'is_admin_read'     => $identity['is_admin_side'],
@@ -310,6 +317,18 @@ class UserChatActionService
                 'user_read_at'      => !$identity['is_admin_side'] ? now() : null,
                 'expires_at'        => $expiresAt,
             ]);
+
+            foreach ($source->attachments as $attachment) {
+                $forwarded->attachments()->create([
+                    'type'          => $attachment->type,
+                    'path'          => $attachment->path,
+                    'original_name' => $attachment->original_name,
+                    'mime_type'     => $attachment->mime_type,
+                    'size'          => $attachment->size,
+                    'metadata'      => $attachment->metadata,
+                ]);
+            }
+            $forwarded->load('attachments');
 
             UserChatEvent::dispatch($forwarded);
             $created[] = UserChatFormatter::formatMessage($forwarded, $identity['type'], $identity['id']);
@@ -415,7 +434,7 @@ class UserChatActionService
               ->where('actor_id', $identity['id']);
         })
             ->visibleFor($identity['is_admin_side'])
-            ->with(['replyTo', 'reactions', 'favorites']);
+            ->with(['replyTo', 'reactions', 'favorites', 'attachments']);
 
         if ($identity['is_admin_side']) {
             if (!empty($targetUserId)) {

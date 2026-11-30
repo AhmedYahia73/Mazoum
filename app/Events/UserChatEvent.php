@@ -19,7 +19,7 @@ class UserChatEvent implements ShouldBroadcastNow
 
     public function __construct(UserChat $message)
     {
-        $this->message = $message->loadMissing(['replyTo', 'reactions']);
+        $this->message = $message->loadMissing(['replyTo', 'reactions', 'attachments']);
     }
 
     public function broadcastOn()

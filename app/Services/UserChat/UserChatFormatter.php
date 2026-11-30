@@ -121,8 +121,22 @@ class UserChatFormatter
             'admin_id'        => $chat->admin_id ? (int) $chat->admin_id : null,
             'is_admin'        => (bool) $chat->is_admin,
             'msg'             => $isDeleted ? null : $chat->msg,
+            'message_type'   => $isDeleted ? 'text' : ($chat->message_type ?: 'text'),
             'image'           => $isDeleted ? null : $chat->resolveMediaUrl($chat->image),
             'voice'           => $isDeleted ? null : $chat->resolveMediaUrl($chat->voice),
+            'attachments'     => $isDeleted ? [] : $chat->attachments->map(function ($attachment) {
+                return [
+                    'id'            => (int) $attachment->id,
+                    'type'          => $attachment->type,
+                    'url'           => $attachment->url,
+                    'name'          => $attachment->original_name,
+                    'mime_type'     => $attachment->mime_type,
+                    'size'          => $attachment->size,
+                    'metadata'      => $attachment->metadata,
+                ];
+            })->values()->all(),
+            'location'        => $isDeleted ? null : $chat->location,
+            'contact'         => $isDeleted ? null : $chat->contact,
             'delivery_status' => $deliveryStatus,
             'is_delivered'    => (bool) $chat->is_delivered,
             'delivered_at'    => $chat->delivered_at ? $chat->delivered_at->toIso8601String() : null,

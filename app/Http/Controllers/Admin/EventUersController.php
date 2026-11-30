@@ -4605,6 +4605,7 @@ class EventUersController extends Controller
         whereIn("id", $request->user_event_id)
         ->with("event")
         ->get();
+
         $settings = Setting::first();
         $access_token = $settings?->access_token;
         $phone_numer_id = $this->get_phone_id($request->phone_setting_id);
@@ -4733,7 +4734,7 @@ class EventUersController extends Controller
     {
         // 1. التحقق من البيانات القادمة من الموقع
         $validator = Validator::make($request->all(), [
-            'user_event_id'   => 'required|array',
+            'user_event_id'   => 'required|array|min:1',
             'user_event_id.*' => 'required|exists:event_users,id',
             'phone_setting_id' => 'required|exists:new_settings,id',
         ]);
@@ -4748,6 +4749,26 @@ class EventUersController extends Controller
         whereIn("id", $request->user_event_id)
         ->with("event")
         ->get();
+
+        // A guest row can exist even when its related event was deleted.
+        $event = $event_users->first()?->event;
+        if (!$event) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'الفعالية المرتبطة بالمدعوين غير موجودة.',
+            ], 422);
+        }
+
+        // This template uses one event's details for every selected guest.
+        if ($event_users->contains(function ($item) use ($event) {
+            return !$item->event || (int) $item->event_id !== (int) $event->id;
+        })) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'يجب اختيار مدعوين تابعين لنفس الفعالية.',
+            ], 422);
+        }
+
         $settings = Setting::first();
         $access_token = $settings?->access_token;
         $phone_numer_id = $this->get_phone_id($request->phone_setting_id);
@@ -4757,8 +4778,7 @@ class EventUersController extends Controller
         $header_type = "image";
         // مصفوفة لتجميع الرسائل التي تم حفظها بنجاح لتجنب خطأ الـ Undefined variable
         $savedMessages = [];
-        $event = $event_users[0]?->event;
-        $param_1 = $event->address;
+        $param_1 = $event->address ?? '-';
         $date = Carbon::parse($event->date)->locale('ar');
         $param_2 = $event->date;
         $param_3 = $date->translatedFormat('l');

@@ -22,27 +22,27 @@ class UserCallEvent implements ShouldBroadcastNow
      * Create a new call event instance.
      *
      * @param int|string $userId The conversation user_id
-     * @param string $action 'incoming' | 'accepted' | 'rejected' | 'ended' | 'busy' | 'cancelled'
+     * @param string $action 'incoming' | 'accepted' | 'rejected' | 'ended' | 'missed' | 'busy' | 'cancelled'
      * @param array $callData
      */
     public function __construct($userId, string $action, array $callData = [])
     {
-        $this->userId = $userId;
+        $this->userId = (int) $userId;
         $this->action = $action;
         $this->callData = $callData;
     }
 
     /**
-     * Get the channels the event should broadcast on.
+     * Broadcast exclusively to the authenticated user's private channel
+     * and the support/admin channel.
      *
      * @return array
      */
     public function broadcastOn()
     {
         return [
-            new Channel('user-chat.' . $this->userId),
-            new Channel('admin-user-chat'),
             new PrivateChannel('user-chat.' . $this->userId),
+            new Channel('admin-user-chat'),
         ];
     }
 
@@ -57,19 +57,24 @@ class UserCallEvent implements ShouldBroadcastNow
     }
 
     /**
-     * Get the data to broadcast.
+     * Build clean contract payload matching action state.
      *
      * @return array
      */
     public function broadcastWith(): array
     {
-        $payload = array_merge([
-            'action'     => $this->action,
-            'user_id'    => (int) $this->userId,
-            'time'       => now()->format('h:i:s A'),
-            'date'       => now()->format('Y-m-d'),
-            'timestamp'  => time(),
-        ], $this->callData);
+        $payload = [
+            'action'       => $this->action,
+            'user_id'      => $this->userId,
+            'channel_name' => $this->callData['channel_name'] ?? null,
+        ];
+
+        if ($this->action === 'incoming') {
+            $payload['call_type'] = $this->callData['call_type'] ?? 'voice';
+            $payload['caller_name'] = $this->callData['caller_name'] ?? 'الدعم الفني';
+        } elseif ($this->action === 'accepted') {
+            $payload['call_type'] = $this->callData['call_type'] ?? 'voice';
+        }
 
         Log::info('📞 Broadcasting UserCallEvent:', $payload);
 

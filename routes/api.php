@@ -58,9 +58,9 @@ Route::group(['middleware' => ['IsUser'], 'prefix' => 'user'], function () {
         Route::post('/send_message', 'user_send_msg');
         Route::post('/read_all', 'make_user_read');
         Route::get('/read_all', 'make_user_read');
-        Route::post('/call/start', 'startCall');
-        Route::post('/call/token', 'getCallToken');
-        Route::post('/call/end', 'endCall');
+        Route::post('/call/start', 'userStartCall')->withoutMiddleware(['IsUser']);
+        Route::post('/call/token', 'userGetCallToken')->withoutMiddleware(['IsUser']);
+        Route::post('/call/end', 'userEndCall')->withoutMiddleware(['IsUser']);
     });
     
     Route::controller('Api\CustomEvent\MemoryController')

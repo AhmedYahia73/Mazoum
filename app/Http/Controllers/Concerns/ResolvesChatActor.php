@@ -10,34 +10,53 @@ use Illuminate\Support\Facades\Auth;
 trait ResolvesChatActor
 {
     /**
-     * Resolve authenticated actor from Sanctum, default Auth, or Mazoum custom token header.
+     * Resolve authenticated actor from Bearer token, custom "token" header, or active session/guard.
      *
      * @param Request $request
      * @return mixed
      */
     protected function resolveActor(Request $request)
     {
-        $actor = auth('sanctum')->user() ?? auth('api')->user() ?? auth('admin')->user() ?? Auth::user();
-        if ($actor) {
-            return $actor;
-        }
+        $bearer = $request->bearerToken();
+        if ($bearer) {
+            $sanctumUser = auth('sanctum')->user();
+            if ($sanctumUser) {
+                return $sanctumUser;
+            }
 
-        $token = $request->header('token') ?? $request->bearerToken();
-        if ($token) {
-            $user = User::withoutGlobalScopes()->where('token', $token)->first();
+            $user = User::withoutGlobalScopes()->where('token', $bearer)->first();
             if ($user) {
-                Auth::setUser($user);
                 return $user;
             }
 
-            $admin = Admin::where('remember_token', $token)->first();
+            $admin = Admin::where('remember_token', $bearer)->first();
             if ($admin) {
-                Auth::setUser($admin);
                 return $admin;
             }
+
+            return null;
         }
 
-        return null;
+        $headerToken = $request->header('token');
+        if ($headerToken) {
+            $user = User::withoutGlobalScopes()->where('token', $headerToken)->first();
+            if ($user) {
+                return $user;
+            }
+
+            $admin = Admin::where('remember_token', $headerToken)->first();
+            if ($admin) {
+                return $admin;
+            }
+
+            return null;
+        }
+
+        return auth('sanctum')->user()
+            ?? auth('api')->user()
+            ?? auth('admin')->user()
+            ?? $request->user()
+            ?? Auth::user();
     }
 
     /**

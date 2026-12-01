@@ -2,31 +2,32 @@
 
 namespace App\Http\Controllers;
 
-use App\Events\UserCallEvent;
 use App\Http\Controllers\Concerns\ResolvesChatActor;
-use App\Services\Agora\AgoraService;
+use App\Models\UserCall;
+use App\Services\UserCallService;
 use App\Services\UserChat\UserChatFormatter;
 use App\Services\UserChatService;
 use App\Traits\GeneralTrait;
 use App\Traits\imageTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Pusher\Pusher;
+use Pusher\PusherException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class UserChatController extends Controller
 {
     use GeneralTrait, imageTrait, ResolvesChatActor;
 
     protected $chatService;
-    protected $agoraService;
+    protected $callService;
 
-    public function __construct(UserChatService $chatService, AgoraService $agoraService)
+    public function __construct(UserChatService $chatService, UserCallService $callService)
     {
         $this->chatService = $chatService;
-        $this->agoraService = $agoraService;
+        $this->callService = $callService;
     }
 
     protected function messagePayloadRules(bool $adminSide = false): array
@@ -402,11 +403,59 @@ class UserChatController extends Controller
     */
 
     /**
-     * Start a Voice or Video Call session.
-     * Generates Agora channel & token for caller, and broadcasts incoming_call event to receiver.
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Customer-only: Start an outgoing support call.
+     * Always derives user_id from authentication; ignores any client-sent user_id.
+     */
+    public function userStartCall(Request $request): JsonResponse
+    {
+        $actor = $this->resolveActor($request);
+        if (!$actor) {
+            return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        if ($this->isAdminOrEmployee($actor) || ($actor->user_type ?? 'user') !== 'user') {
+            return response()->json(['status' => false, 'message' => 'Forbidden: customer account required.'], 403);
+        }
+
+        return $this->handleStartCall($request, $actor, true);
+    }
+
+    /**
+     * Customer-only: Accept/join an incoming call and get Agora RTC credentials.
+     */
+    public function userGetCallToken(Request $request): JsonResponse
+    {
+        $actor = $this->resolveActor($request);
+        if (!$actor) {
+            return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        if ($this->isAdminOrEmployee($actor) || ($actor->user_type ?? 'user') !== 'user') {
+            return response()->json(['status' => false, 'message' => 'Forbidden: customer account required.'], 403);
+        }
+
+        return $this->handleGetCallToken($request, $actor);
+    }
+
+    /**
+     * Customer-only: End, reject, cancel, or mark a call as missed/busy (idempotent).
+     */
+    public function userEndCall(Request $request): JsonResponse
+    {
+        $actor = $this->resolveActor($request);
+        if (!$actor) {
+            return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        if ($this->isAdminOrEmployee($actor) || ($actor->user_type ?? 'user') !== 'user') {
+            return response()->json(['status' => false, 'message' => 'Forbidden: customer account required.'], 403);
+        }
+
+        return $this->handleEndCall($request, $actor);
+    }
+
+    /**
+     * Admin / Employee / Unified: Start a Voice or Video Call session.
      */
     public function startCall(Request $request): JsonResponse
     {
@@ -415,78 +464,11 @@ class UserChatController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        $validator = Validator::make($request->all(), [
-            'user_id'   => ['nullable', 'exists:users,id'],
-            'call_type' => ['nullable', 'in:voice,video'],
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
-        }
-
-        $callType = $request->input('call_type', 'voice');
-        $isAdminOrEmployee = $this->isAdminOrEmployee($actor);
-
-        if ($isAdminOrEmployee) {
-            $targetUserId = (int) $request->input('user_id');
-            if (empty($targetUserId)) {
-                return response()->json(['status' => false, 'message' => 'user_id is required when initiating a call as admin/employee.'], 422);
-            }
-
-            // Check employee permission
-            $role = $actor->role ?? ($actor->user_type ?? 'user');
-            if ($role === 'employee' && !$this->chatService->employeeCanAccessUser($actor->id, $targetUserId)) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'غير مصرح لك بالاتصال بهذا المستخدم حيث أنه ليس ضمن الفعاليات المسندة إليك.'
-                ], 403);
-            }
-
-            $receiverId = $targetUserId;
-            $callerRole = $role;
-        } else {
-            $targetUserId = (int) $actor->id;
-            $receiverId = 'admin';
-            $callerRole = 'user';
-        }
-
-        try {
-            $channelName = $this->agoraService->generateChannelName($targetUserId);
-            $callerUid = (int) $actor->id;
-            $token = $this->agoraService->generateToken($channelName, $callerUid);
-
-            // Broadcast incoming call event
-            UserCallEvent::dispatch($targetUserId, 'incoming', [
-                'channel_name' => $channelName,
-                'call_type'    => $callType,
-                'caller_id'    => (int) $actor->id,
-                'caller_name'  => $actor->name ?? 'User',
-                'caller_role'  => $callerRole,
-                'receiver_id'  => $receiverId,
-            ]);
-
-            return response()->json([
-                'status'       => true,
-                'message'      => 'Call session created successfully',
-                'channel_name' => $channelName,
-                'token'        => $token,
-                'app_id'       => $this->agoraService->getAppId(),
-                'uid'          => $callerUid,
-                'call_type'    => $callType,
-            ], 200);
-        } catch (\Exception $e) {
-            return response()->json([
-                'status'  => false,
-                'message' => $e->getMessage(),
-            ], 500);
-        }
+        return $this->handleStartCall($request, $actor, !$this->isAdminOrEmployee($actor));
     }
 
     /**
-     * Get Agora token to join an ongoing call channel (Accept Call).
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Admin / Employee / Unified: Get Agora token to join/accept an ongoing call.
      */
     public function getCallToken(Request $request): JsonResponse
     {
@@ -495,35 +477,95 @@ class UserChatController extends Controller
             return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
+        return $this->handleGetCallToken($request, $actor);
+    }
+
+    /**
+     * Admin / Employee / Unified: End, reject, or cancel a call session (idempotent).
+     */
+    public function endCall(Request $request): JsonResponse
+    {
+        $actor = $this->resolveActor($request);
+        if (!$actor) {
+            return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+
+        return $this->handleEndCall($request, $actor);
+    }
+
+    protected function handleStartCall(Request $request, $actor, bool $customerOnly): JsonResponse
+    {
+        $rules = [
+            'call_type' => ['nullable', 'in:voice,video'],
+        ];
+        if (!$customerOnly) {
+            $rules['user_id'] = ['required', 'integer', 'exists:users,id'];
+        }
+
+        $validator = Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => false,
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        $callType = $request->input('call_type', 'voice') ?: 'voice';
+        $targetUserId = $customerOnly ? null : (int) $request->input('user_id');
+
+        return $this->executeCallAction(fn () => $this->callService->startCall($actor, $callType, $targetUserId));
+    }
+
+    protected function handleGetCallToken(Request $request, $actor): JsonResponse
+    {
         $validator = Validator::make($request->all(), [
             'channel_name' => ['required', 'string'],
-            'user_id'      => ['nullable', 'exists:users,id'],
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
+            return response()->json([
+                'status'  => false,
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
         }
 
-        $channelName = $request->input('channel_name');
-        $targetUserId = (int) ($request->input('user_id') ?? $actor->id);
+        return $this->executeCallAction(fn () => $this->callService->acceptOrJoinCall($actor, $request->input('channel_name')));
+    }
 
-        try {
-            $receiverUid = (int) $actor->id;
-            $token = $this->agoraService->generateToken($channelName, $receiverUid);
+    protected function handleEndCall(Request $request, $actor): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'channel_name' => ['required', 'string'],
+            'reason'       => ['nullable', 'in:ended,rejected,missed,busy,cancelled'],
+        ]);
 
-            // Broadcast accepted event so caller knows receiver picked up
-            UserCallEvent::dispatch($targetUserId, 'accepted', [
-                'channel_name' => $channelName,
-                'accepter_id'  => (int) $actor->id,
-            ]);
-
+        if ($validator->fails()) {
             return response()->json([
-                'status'       => true,
-                'token'        => $token,
-                'app_id'       => $this->agoraService->getAppId(),
-                'channel_name' => $channelName,
-                'uid'          => $receiverUid,
+                'status'  => false,
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        $reason = $request->input('reason', UserCall::STATUS_ENDED) ?: UserCall::STATUS_ENDED;
+
+        return $this->executeCallAction(fn () => $this->callService->endCall($actor, $request->input('channel_name'), $reason));
+    }
+
+    protected function executeCallAction(callable $callback): JsonResponse
+    {
+        try {
+            return response()->json([
+                'status' => true,
+                'data'   => $callback(),
             ], 200);
+        } catch (HttpExceptionInterface $e) {
+            return response()->json([
+                'status'  => false,
+                'message' => $e->getMessage(),
+            ], $e->getStatusCode());
         } catch (\Exception $e) {
             return response()->json([
                 'status'  => false,
@@ -533,52 +575,10 @@ class UserChatController extends Controller
     }
 
     /**
-     * End, reject, or cancel a call session.
-     *
-     * @param Request $request
-     * @return JsonResponse
+     * Authenticate private Pusher channels for API/mobile clients.
+     * Always returns standard Pusher {"auth": "KEY:SIGNATURE"} payload.
      */
-    public function endCall(Request $request): JsonResponse
-    {
-        $actor = $this->resolveActor($request);
-        if (!$actor) {
-            return response()->json(['status' => false, 'message' => 'Unauthenticated.'], 401);
-        }
-
-        $validator = Validator::make($request->all(), [
-            'channel_name' => ['required', 'string'],
-            'reason'       => ['nullable', 'in:ended,rejected,missed,busy,cancelled'],
-            'user_id'      => ['nullable', 'exists:users,id'],
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
-        }
-
-        $channelName = $request->input('channel_name');
-        $reason = $request->input('reason', 'ended');
-        $targetUserId = (int) ($request->input('user_id') ?? $actor->id);
-
-        UserCallEvent::dispatch($targetUserId, $reason, [
-            'channel_name' => $channelName,
-            'ended_by'     => (int) $actor->id,
-            'reason'       => $reason,
-        ]);
-
-        return response()->json([
-            'status'  => true,
-            'message' => "Call {$reason} successfully",
-        ], 200);
-    }
-
-    /**
-     * Authenticate private/presence Pusher channels for API clients
-     * using either custom "token" header or "Authorization: Bearer" token.
-     *
-     * @param Request $request
-     * @return mixed
-     */
-    public function broadcastAuth(Request $request)
+    public function broadcastAuth(Request $request): JsonResponse
     {
         $actor = $this->resolveActor($request);
         if (!$actor) {
@@ -591,14 +591,78 @@ class UserChatController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return response()->json(['status' => false, 'errors' => $validator->errors()], 422);
+            return response()->json([
+                'status'  => false,
+                'message' => $validator->errors()->first(),
+                'errors'  => $validator->errors(),
+            ], 422);
         }
 
-        Auth::setUser($actor);
-        $request->setUserResolver(function () use ($actor) {
-            return $actor;
-        });
+        $channelName = $request->input('channel_name');
+        $socketId = $request->input('socket_id');
 
-        return Broadcast::auth($request);
+        if (!$this->canSubscribeToChannel($actor, $channelName)) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Forbidden: you are not authorized to subscribe to this channel.',
+            ], 403);
+        }
+
+        $config = config('broadcasting.connections.pusher');
+        if (empty($config['key']) || empty($config['secret'])) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Pusher credentials are not configured on the server.',
+            ], 500);
+        }
+
+        try {
+            $pusher = new Pusher(
+                $config['key'],
+                $config['secret'],
+                $config['app_id'] ?? '',
+                $config['options'] ?? []
+            );
+
+            $authPayload = json_decode($pusher->authorizeChannel($channelName, $socketId), true);
+
+            return response()->json($authPayload, 200);
+        } catch (PusherException $e) {
+            return response()->json([
+                'status'  => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status'  => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Strict private channel authorization check.
+     */
+    protected function canSubscribeToChannel($actor, string $channelName): bool
+    {
+        $identity = UserChatFormatter::resolveActorIdentity($actor);
+
+        if (!$identity['is_admin_side']) {
+            return $channelName === ('private-user-chat.' . $identity['id']);
+        }
+
+        if ($channelName === 'private-admin-user-chat') {
+            return true;
+        }
+
+        if (preg_match('/^private-user-chat\.(\d+)$/', $channelName, $matches)) {
+            $targetUserId = (int) $matches[1];
+            if ($identity['role'] === 'admin') {
+                return true;
+            }
+            return $this->chatService->employeeCanAccessUser($identity['id'], $targetUserId);
+        }
+
+        return false;
     }
 }

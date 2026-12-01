@@ -13,7 +13,7 @@ class AgoraService
      */
     public function getAppId(): ?string
     {
-        return env('AGORA_APP_ID');
+        return config('agora.app_id') ?: env('AGORA_APP_ID');
     }
 
     /**
@@ -23,7 +23,7 @@ class AgoraService
      */
     public function getAppCertificate(): ?string
     {
-        return env('AGORA_APP_CERTIFICATE');
+        return config('agora.app_certificate') ?: env('AGORA_APP_CERTIFICATE');
     }
 
     /**
@@ -75,6 +75,6 @@ class AgoraService
      */
     public function generateChannelName($userId): string
     {
-        return 'call_u' . $userId . '_' . time() . '_' . rand(100, 999);
+        return 'call_u' . $userId . '_' . time() . '_' . random_int(1000, 9999);
     }
 }

@@ -225,7 +225,7 @@ class EventsController extends Controller
                     ->select([
                         'id','title','address','file','user_id',
                         'first_name','last_name','date','time', 'image',
-                        'assistant_id', 'send_type', 'send_date'
+                        'assistant_id', 'send_type', 'send_date', 'congratulation_msg'
                     ]);
 
         // ✔️ search
@@ -299,6 +299,7 @@ class EventsController extends Controller
             'assistant_id',
             'send_type',
             'send_date',
+            'congratulation_msg',
         ]);
 
         return response()->json($Items);
@@ -321,7 +322,7 @@ class EventsController extends Controller
         $Item = Model::where('country_code','kw')
         ->with("user:id,name", "employee:id,name")->where('is_open','no')
         ->get(['id','title','address', 'image', 'file','user_id',
-        'first_name' , 'last_name','date','time', 'assistant_id', 'send_type', 'send_date']);
+        'first_name' , 'last_name','date','time', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
          
         return response()->json([
             "Items" => $Item
@@ -343,7 +344,7 @@ class EventsController extends Controller
         ->with("user:id,name", "employee:id,name")
         ->where('is_open','current')
         ->get(['id','title','address','file','user_id','first_name' , 
-        'last_name','date','time', 'image', 'assistant_id', 'send_type', 'send_date']);
+        'last_name','date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
          
         return response()->json([
             "Items" => $Item
@@ -364,7 +365,7 @@ class EventsController extends Controller
         ->with("user:id,name")->where('country_code','kw')->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'send_date']);
+            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg']);
         
         return response()->json([
             "deleted_items" => $Item
@@ -388,7 +389,7 @@ class EventsController extends Controller
         ->where('is_open','no')->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'assistant_id', 'send_type', 'send_date']);
+            'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
         
         return response()->json([
             "closed_events" => $Item
@@ -409,7 +410,7 @@ class EventsController extends Controller
         $Item = Model::where('country_code','sa')->where('is_open','current')
         ->with("user:id,name", "employee:id,name")
         ->get(['id','title','address','file','user_id',
-        'date','time', 'image', 'assistant_id', 'send_type', 'send_date']);
+        'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
         
         return response()->json([
             "current_events" => $Item
@@ -431,7 +432,7 @@ class EventsController extends Controller
         ->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'send_date']);
+            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg']);
        
         return response()->json([
             "sa_deleted_items" => $Item
@@ -1215,7 +1216,7 @@ class EventsController extends Controller
             'country_id', 'scan_assistant_id',
             'name_qr', 'number_qr', 'qr_height', 'qr_width', 'qr_x', 'qr_y', 'resend_qr',
             'image_height', 'image_width', 'text_color', 'pdf', 'pdf_bottom', 
-            'show_data_pdf', 'phone_setting_id', "name", "scan_gender", "send_type", "send_date",
+            'show_data_pdf', 'phone_setting_id', "name", "scan_gender", "send_type", "send_date", "congratulation_msg",
         ]);
 
         if(! isset($modelClass)) {
@@ -1456,7 +1457,7 @@ class EventsController extends Controller
             ->select([
                 'id','title','address','file','user_id',
                 'first_name','last_name','date','time', 'image',
-                'assistant_id', 'scan_assistant_id', 'send_type', 'send_date'
+                'assistant_id', 'scan_assistant_id', 'send_type', 'send_date', 'congratulation_msg'
             ]);
 
         if ($request->country_id) {

@@ -3980,51 +3980,53 @@ class EventUersController extends Controller
             "count" => $request->users_count
         ]);
 
-        $param_1 = $Item?->event?->name;
-        $param_2 = now()->format("h:i A");
-        $customerPhone = $Item?->mobile;
-        
-        $customerPhone = str_replace("+","",$customerPhone);
-        if($Item->send_type == "link"){
+        if ($Item?->event?->congratulation_msg) {
+            $param_1 = $Item?->event?->name;
+            $param_2 = now()->format("h:i A");
+            $customerPhone = $Item?->mobile;
+            
+            $customerPhone = str_replace("+","",$customerPhone);
+            if($Item->send_type == "link"){
 
-            $ultramsg_token="7ye6ifujyug0u46g"; // Ultramsg.com token
-            $instance_id="instance109805"; // Ultramsg.com instance id
-            $client = new \UltraMsg\WhatsAppApi($ultramsg_token,$instance_id);
+                $ultramsg_token="7ye6ifujyug0u46g"; // Ultramsg.com token
+                $instance_id="instance109805"; // Ultramsg.com instance id
+                $client = new \UltraMsg\WhatsAppApi($ultramsg_token,$instance_id);
 
-            $priority=0;
-            $referenceId="SDK";
-            $nocache=true;
+                $priority=0;
+                $referenceId="SDK";
+                $nocache=true;
 
 
-            $caption = "حياكـم الله ،،" . PHP_EOL .
-            "*" . $param_1 . "*" . PHP_EOL .
-            " اكتمل حفلنا بحضوركم نتمنى لكم ليلة ممتعة" . PHP_EOL .
-            "* وقت الحضور " . $param_2 . "*";
+                $caption = "حياكـم الله ،،" . PHP_EOL .
+                "*" . $param_1 . "*" . PHP_EOL .
+                " اكتمل حفلنا بحضوركم نتمنى لكم ليلة ممتعة" . PHP_EOL .
+                "* وقت الحضور " . $param_2 . "*";
 
-            // $caption2 = 'تحرص الشركة على تقديم المساعدة للضيف حتى لا توجه اي صعوبات في دخول المناسبة تم ارسال الكود مره ثانية ,يرجى العلم ان الكود نفس الكود المرسل في السابق وليس كودا جديداً ';
+                // $caption2 = 'تحرص الشركة على تقديم المساعدة للضيف حتى لا توجه اي صعوبات في دخول المناسبة تم ارسال الكود مره ثانية ,يرجى العلم ان الكود نفس الكود المرسل في السابق وليس كودا جديداً ';
 
-            // $api=$client->sendChatMessage($to,$body);
-            $api = $client->sendChatMessage($customerPhone,$caption,$priority,$referenceId);
-        }
-        else{
-            $template_name = "wedding_data_v10_ar_new";
-            $language = "ar";
-            $whats_settings = $Item?->event ? get_whats_setting($Item->event) : null;
-            $phone_numer_id = $this->get_phone_id($Item?->event?->phone_setting_id) ?? ($whats_settings['phone_numer_id'] ?? Setting::first()?->phone_numer_id);
-            $access_token = $whats_settings['token'] ?? Setting::first()?->access_token;
-            SendScanMsgArTemplate($template_name, $language, $param_1, $param_2, $phone_numer_id, $access_token, $customerPhone);
-            $message = WattsChatModel::create([
-                'phone'        => $customerPhone,
-                'name'         => "Admin",
-                'message'      => $template_name,
-                'is_sent_by_me'=> true,
-                'message_id'   => 0,
-                'from'         => "Admin",
-                "template_name" => $template_name,
-                "event_user_id" => $Item->id,
-                "event_id" => $Item?->event?->id,
-                "phone_numer_id" => $phone_numer_id,
-            ]);
+                // $api=$client->sendChatMessage($to,$body);
+                $api = $client->sendChatMessage($customerPhone,$caption,$priority,$referenceId);
+            }
+            else{
+                $template_name = "wedding_data_v10_ar_new";
+                $language = "ar";
+                $whats_settings = $Item?->event ? get_whats_setting($Item->event) : null;
+                $phone_numer_id = $this->get_phone_id($Item?->event?->phone_setting_id) ?? ($whats_settings['phone_numer_id'] ?? Setting::first()?->phone_numer_id);
+                $access_token = $whats_settings['token'] ?? Setting::first()?->access_token;
+                SendScanMsgArTemplate($template_name, $language, $param_1, $param_2, $phone_numer_id, $access_token, $customerPhone);
+                $message = WattsChatModel::create([
+                    'phone'        => $customerPhone,
+                    'name'         => "Admin",
+                    'message'      => $template_name,
+                    'is_sent_by_me'=> true,
+                    'message_id'   => 0,
+                    'from'         => "Admin",
+                    "template_name" => $template_name,
+                    "event_user_id" => $Item->id,
+                    "event_id" => $Item?->event?->id,
+                    "phone_numer_id" => $phone_numer_id,
+                ]);
+            }
         }
  
         return response()->json([

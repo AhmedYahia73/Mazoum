@@ -51,6 +51,7 @@ class CustomEvent extends FormRequest
                     'show_data_pdf' => ['required', "boolean"],
                     "scan_gender" => "sometimes|in:male,female",
                     'pdf' => ['required'],
+                    'congratulation_msg' => ['sometimes', 'boolean'],
                 ];
             case 'PUT':
             case 'PATCH':
@@ -84,6 +85,7 @@ class CustomEvent extends FormRequest
                     'show_data_pdf' => ['required', "boolean"],
                     'pdf' => ['required'],
                     "scan_gender" => "sometimes|in:male,female",
+                    'congratulation_msg' => ['sometimes', 'boolean'],
                 ];
 
             default:

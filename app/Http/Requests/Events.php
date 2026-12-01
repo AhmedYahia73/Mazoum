@@ -55,6 +55,7 @@ class Events extends FormRequest
                 "scan_gender" => "sometimes|in:male,female",
                 "send_type" => "sometimes|in:image,video,pdf",
                 "send_date" => "nullable|date",
+                "congratulation_msg" => "sometimes|boolean",
             ];
         }
 
@@ -92,6 +93,7 @@ class Events extends FormRequest
                 "scan_gender" => "sometimes|in:male,female",
                 "send_type" => "sometimes|in:image,video,pdf",
                 "send_date" => "nullable|date",
+                "congratulation_msg" => "sometimes|boolean",
             ];
         }
 

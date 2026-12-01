@@ -895,7 +895,7 @@ class CustomEventController extends Controller
             "name_qr", "number_qr", "qr_height", "send_type", "name",
             "qr_width", "qr_x", "qr_y", "lat", "lng", "pdf_bottom",
             'image_height', 'image_width', 'text_color', "show_data_pdf",
-            "scan_gender",
+            "scan_gender", "congratulation_msg",
         ]);
 
         $path = 'images';
@@ -2731,25 +2731,27 @@ class CustomEventController extends Controller
         'scan_at' => $now,
         'scan_count' => $request->users_count + $Item->scan_count]);
 
-        $ultramsg_token="7ye6ifujyug0u46g"; // Ultramsg.com token
-        $instance_id="instance109805"; // Ultramsg.com instance id
-        $client = new \UltraMsg\WhatsAppApi($ultramsg_token,$instance_id);
+        if ($Item?->event?->congratulation_msg) {
+            $ultramsg_token="7ye6ifujyug0u46g"; // Ultramsg.com token
+            $instance_id="instance109805"; // Ultramsg.com instance id
+            $client = new \UltraMsg\WhatsAppApi($ultramsg_token,$instance_id);
 
-        $priority=0;
-        $referenceId="SDK";
-        $nocache=true;
+            $priority=0;
+            $referenceId="SDK";
+            $nocache=true;
 
-        $param_1 = now()->format("h:i A");
-        $caption = "حياكـم الله ،،" . PHP_EOL .
-        " اكتمل حفلنا بحضوركم نتمنى لكم ليلة ممتعة" . PHP_EOL .
-        " وقت الحضور " . $param_1;
-        $customerPhone = $Item->mobile;
-        $customerPhone = str_replace("+","",$customerPhone);
+            $param_1 = now()->format("h:i A");
+            $caption = "حياكـم الله ،،" . PHP_EOL .
+            " اكتمل حفلنا بحضوركم نتمنى لكم ليلة ممتعة" . PHP_EOL .
+            " وقت الحضور " . $param_1;
+            $customerPhone = $Item->mobile;
+            $customerPhone = str_replace("+","",$customerPhone);
 
-        // $caption2 = 'تحرص الشركة على تقديم المساعدة للضيف حتى لا توجه اي صعوبات في دخول المناسبة تم ارسال الكود مره ثانية ,يرجى العلم ان الكود نفس الكود المرسل في السابق وليس كودا جديداً ';
+            // $caption2 = 'تحرص الشركة على تقديم المساعدة للضيف حتى لا توجه اي صعوبات في دخول المناسبة تم ارسال الكود مره ثانية ,يرجى العلم ان الكود نفس الكود المرسل في السابق وليس كودا جديداً ';
 
-        // $api=$client->sendChatMessage($to,$body);
-        $api = $client->sendChatMessage($customerPhone,$caption,$priority,$referenceId);
+            // $api=$client->sendChatMessage($to,$body);
+            $api = $client->sendChatMessage($customerPhone,$caption,$priority,$referenceId);
+        }
         return response()->json([
             'success' => 'تم عمل QR Scan  بنجاح', 
         ]);

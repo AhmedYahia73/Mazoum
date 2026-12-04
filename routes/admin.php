@@ -9,6 +9,8 @@ Route::get('/', 'AdminController@home');
 
 Route::post('/send_message', [HomeController::class, 'sendMessage']);
 
+Route::get('dashboard', 'DashboardController@index');
+
 Route::get('watts_chat', 'AdminWattsChatController@index');
 
 // UserChat Admin & Employee Routes

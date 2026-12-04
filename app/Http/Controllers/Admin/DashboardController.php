@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 
 use App\Models\User as Model;
 use App\Models\Events;
+use App\Models\CustomEvent;
 
 class DashboardController extends Controller
 {
@@ -33,6 +34,18 @@ class DashboardController extends Controller
         $deleted_events = Events::
         onlyTrashed() 
         ->count();
+        $deleted_events = Events::
+        onlyTrashed() 
+        ->count();
+        $deleted_events = Events::
+        onlyTrashed() 
+        ->count();
+        $deleted_custom_events = CustomEvent::
+        onlyTrashed() 
+        ->count();
+        $custom_events = CustomEvent::
+        onlyTrashed() 
+        ->count();
 
         return response()->json([
             'scan_employees' => $scan_employees,
@@ -41,7 +54,9 @@ class DashboardController extends Controller
             'close_event' => $close_event,
             'current_event' => $current_event,
             'un_close_event' => $un_close_event,
-            'deleted_events' => $deleted_events
+            'deleted_events' => $deleted_events,
+            'deleted_custom_events' => $deleted_custom_events,
+            'custom_events' => $custom_events,
         ]);
     }
 }

@@ -213,10 +213,18 @@ class UserChatService
         $msg = $request->input('msg');
         $hasImage = $request->hasFile('image');
         $hasVoice = $request->hasFile('voice');
+        $hasAnyPayload = !empty($msg)
+            || $hasImage
+            || $hasVoice
+            || $request->hasFile('images')
+            || $request->hasFile('video')
+            || $request->hasFile('document')
+            || $request->filled('location.lat')
+            || $request->filled('contact.name');
 
-        if (empty($msg) && !$hasImage && !$hasVoice) {
+        if (!$hasAnyPayload) {
             throw ValidationException::withMessages([
-                'msg' => ['يجب إرسال نص أو صورة أو تسجيل صوتي / You must provide a message, image, or voice file.']
+                'msg' => ['يجب إرسال نص أو ملف أو موقع أو جهة اتصال / You must provide a message, media, location, or contact.']
             ]);
         }
 

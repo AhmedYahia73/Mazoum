@@ -53,6 +53,10 @@ class User extends Authenticatable
         return $this->hasMany(UserChat::class, "user_id");
     }
 
+    public function record_calls(){
+        return $this->hasMany(RecordCall::class, "user_id");
+    }
+
     public function getRoleAttribute(){
         $type = $this->getAttribute('user_type');
         if($type == "employee"){

@@ -313,6 +313,7 @@ class UserCallService
             'channel_name' => $channelName,
             'call_type'    => $callType,
             'caller_name'  => $callerName,
+            'deep_link'    => FirebaseNotificationService::buildDeepLink('support_call', $channelName),
         ]);
     }
 }

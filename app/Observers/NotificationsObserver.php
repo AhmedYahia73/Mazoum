@@ -37,9 +37,14 @@ class NotificationsObserver
 
         $this->firebaseService->sendToToken($user->device_token, $title, $body, [
             'notification_id' => $notification->id,
-            'type' => $notification->type,
-            'item_id' => $notification->item_id,
-            'url' => $notification->url,
+            'type'            => $notification->type,
+            'item_id'         => $notification->item_id,
+            'url'             => $notification->url,
+            'deep_link'       => FirebaseNotificationService::buildDeepLink(
+                $notification->type,
+                $notification->item_id,
+                $notification->id
+            ),
         ]);
     }
 }

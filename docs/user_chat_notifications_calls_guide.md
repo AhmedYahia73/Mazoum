@@ -26,11 +26,25 @@ Whenever the backend creates a database notification (`Notifications::create(...
     "notification_id": "123",
     "type": "event_invitation",
     "item_id": "45",
-    "url": "https://..."
+    "url": "https://...",
+    "deep_link": "mazoom://event/45"
   }
 }
 ```
 > **Note:** In FCM HTTP v1, all values inside `data` are always **strings** (and optional fields that are `null` on the server are omitted).
+
+### 1.3 Supported `deep_link` Convention (Complete List)
+Every FCM notification includes `data.deep_link` using the `mazoom://` scheme:
+
+| Notification `type` | `deep_link` Format | Example | Target Screen |
+| :--- | :--- | :--- | :--- |
+| `support_call` (call push) | `mazoom://support-call/{channel_name}` | `mazoom://support-call/call_15_abc123` | Incoming Support Call screen |
+| `event`, `event_invitation`, `accept_event`, `refuse_event` | `mazoom://event/{item_id}` (or `mazoom://event` if no `item_id`) | `mazoom://event/45` | Event details / RSVP screen |
+| `event-msg` | `mazoom://event-messages/{item_id}` (or `mazoom://event-messages` if no `item_id`) | `mazoom://event-messages/45` | Event congratulations / apology messages screen |
+| `custom_event`, `custom-event` | `mazoom://custom-event/{item_id}` (or `mazoom://custom-event` if no `item_id`) | `mazoom://custom-event/12` | Custom event details screen |
+| `chat`, `user_chat`, `support_chat` | `mazoom://support-chat` | `mazoom://support-chat` | Support chat screen |
+| Any other `type` | `mazoom://{type-with-hyphens}/{item_id}` (or `mazoom://{type-with-hyphens}`) | `mazoom://order-update/9` | Matching feature screen |
+| Empty / missing `type` | `mazoom://notifications/{notification_id}` (or `mazoom://notifications`) | `mazoom://notifications/123` | Notifications list / detail |
 
 **How the User App Should Handle Regular Notifications:**
 1. **App in Foreground:**
@@ -39,7 +53,7 @@ Whenever the backend creates a database notification (`Notifications::create(...
    - If it is **not** a call notification, display an in-app banner / local notification using `notification.title` and `notification.body`, and optionally refresh the notifications list.
 2. **App in Background / Terminated (Tapped by User):**
    - Listen to `onMessageOpenedApp` and `getInitialMessage()`.
-   - Read `data.type`, `data.item_id`, `data.notification_id`, and `data.url` to navigate to the relevant screen.
+   - Read `data.deep_link` first to route directly to the target screen (with `data.type`, `data.item_id`, `data.notification_id`, and `data.url` available as extra context).
 
 ---
 
@@ -69,7 +83,8 @@ When an Admin or Employee calls a User, the backend:
     "key": "you_have_call",
     "channel_name": "call_15_abc123",
     "call_type": "voice",
-    "caller_name": "الدعم الفني"
+    "caller_name": "الدعم الفني",
+    "deep_link": "mazoom://support-call/call_15_abc123"
   }
 }
 ```

@@ -12,6 +12,50 @@ class FirebaseNotificationService
     private const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
     private const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
     private const TOKEN_CACHE_KEY = 'firebase_fcm_access_token';
+    private const DEEP_LINK_SCHEME = 'mazoom://';
+
+    /**
+     * Map notification types to a consistent mobile deep-link route segment.
+     */
+    private const TYPE_ROUTE_MAP = [
+        'event'            => 'event',
+        'event_invitation' => 'event',
+        'accept_event'     => 'event',
+        'refuse_event'     => 'event',
+        'event-msg'        => 'event-messages',
+        'chat'             => 'support-chat',
+        'user_chat'        => 'support-chat',
+        'support_chat'     => 'support-chat',
+        'custom_event'     => 'custom-event',
+        'custom-event'     => 'custom-event',
+        'support_call'     => 'support-call',
+        'support-call'     => 'support-call',
+    ];
+
+    /**
+     * Build a consistent mazoom:// deep link for any notification type.
+     */
+    public static function buildDeepLink(?string $type, $itemId = null, $fallbackId = null): string
+    {
+        $normalizedType = strtolower(trim((string) $type));
+        $route = self::TYPE_ROUTE_MAP[$normalizedType] ?? str_replace('_', '-', $normalizedType);
+
+        if ($route === '') {
+            return $fallbackId !== null && $fallbackId !== ''
+                ? self::DEEP_LINK_SCHEME . 'notifications/' . $fallbackId
+                : self::DEEP_LINK_SCHEME . 'notifications';
+        }
+
+        if ($route === 'support-chat') {
+            return self::DEEP_LINK_SCHEME . 'support-chat';
+        }
+
+        if ($itemId !== null && $itemId !== '' && (string) $itemId !== '0') {
+            return self::DEEP_LINK_SCHEME . "{$route}/{$itemId}";
+        }
+
+        return self::DEEP_LINK_SCHEME . $route;
+    }
 
     /**
      * Send a push notification to a single FCM device token via FCM HTTP v1 API.

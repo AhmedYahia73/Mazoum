@@ -138,11 +138,11 @@ For completeness, when the Admin triggers actions on the backend:
 1. **Calling a User (`startCall`):** Backend automatically sends an FCM push to `users.device_token` with:
    - `title`: `"you_have_call مكالمة صوتية واردة"` (or `"you_have_call مكالمة فيديو واردة"`)
    - `body`: `"you_have_call لديك مكالمة صوتية واردة من {callerName}"`
-   - `data`: `{ "key": "you_have_call", "channel_name": "...", "call_type": "...", "caller_name": "..." }`
+   - `data`: `{ "key": "you_have_call", "channel_name": "...", "call_type": "...", "caller_name": "...", "deep_link": "mazoom://support-call/{channel_name}" }`
 2. **Creating a Database Notification (`Notifications::create(...)`):** `NotificationsObserver` automatically sends an FCM push to `users.device_token` with:
    - `title`: `Notifications.ar_title`
    - `body`: `Notifications.ar_description`
-   - `data`: `{ "notification_id": "...", "type": "...", "item_id": "...", "url": "..." }`
+   - `data`: `{ "notification_id": "...", "type": "...", "item_id": "...", "url": "...", "deep_link": "mazoom://..." }`
 
 ---
 

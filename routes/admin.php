@@ -652,6 +652,7 @@ Route::match(['get', 'post'], 'send-link-invitation', [\App\Http\Controllers\Api
 Route::match(['get', 'post'], 'send_link_invitation', [\App\Http\Controllers\Api\WhatsAppLinkInvitationController::class, 'send']);
 
 // Record Calls
+Route::get('record_calls/users', 'RecordCallController@users');
 Route::get('record_calls/{user_id}', 'RecordCallController@fetchByUser');
 Route::post('record_calls', 'RecordCallController@store');
 Route::delete('record_calls/{id}', 'RecordCallController@destroy');

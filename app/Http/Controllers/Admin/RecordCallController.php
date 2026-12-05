@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\RecordCall;
 use App\Models\User;
+use App\Services\RecordCallService;
 use App\Traits\imageTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -12,6 +13,43 @@ use Illuminate\Support\Facades\Validator;
 class RecordCallController extends Controller
 {
     use imageTrait;
+
+    private RecordCallService $recordCallService;
+
+    public function __construct(RecordCallService $recordCallService)
+    {
+        $this->recordCallService = $recordCallService;
+    }
+
+    /**
+     * Fetch paginated users (user_type = user) with their latest incoming UserChat message,
+     * ordered by unread messages (newest first) then the rest.
+     */
+    public function users(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'per_page' => 'nullable|integer|min:1|max:100',
+            'page'     => 'nullable|integer|min:1',
+            'search'   => 'nullable|string|max:255',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $perPage = (int) $request->input('per_page', 15);
+        $search  = $request->input('search');
+
+        $users = $this->recordCallService->getUsersWithLatestMessage($search, $perPage);
+
+        return response()->json([
+            'status' => true,
+            'data'   => $users,
+        ], 200);
+    }
 
     /**
      * Fetch all call recordings for a given user_id.

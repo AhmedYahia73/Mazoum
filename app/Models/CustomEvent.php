@@ -83,15 +83,19 @@ class CustomEvent extends Model
                 auth()->check() &&
                 auth()->user()->role == 'employee'
             ) {
-                $builder->where('assistant_id', auth()->id());
+                $builder->where(function ($q) {
+                    $q->where('assistant_id', auth()->id())
+                      ->orWhere('employee_support_id', auth()->id());
+                });
             }
         });
         static::updating(function ($model) {
             if (auth()->check() &&
-            (auth()->user()->role == 'employee' &&
-            $model->assistant_id != auth()->id()) || 
+            ((auth()->user()->role == 'employee' &&
+            $model->assistant_id != auth()->id() &&
+            $model->employee_support_id != auth()->id()) || 
             (auth()->user()->role == 'scan_employee' &&
-            $model->scan_assistant_id != auth()->id())) {
+            $model->scan_assistant_id != auth()->id()))) {
                 return false;
             }
         });
@@ -105,7 +109,8 @@ class CustomEvent extends Model
             if (
                 auth()->check() &&
                 ((auth()->user()->role == 'employee' &&
-                $model->assistant_id != auth()->id())
+                $model->assistant_id != auth()->id() &&
+                $model->employee_support_id != auth()->id())
                 || (
                 auth()->user()->role == 'scan_employee' &&
                 $model->scan_assistant_id != auth()->id()))

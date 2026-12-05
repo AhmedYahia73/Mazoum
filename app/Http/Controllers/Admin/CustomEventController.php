@@ -733,6 +733,13 @@ class CustomEventController extends Controller
         $query = Model::
         with("user:id,name", "employee_support:id,name");
 
+        if (auth()->check()) {
+            $query->where(function ($q) {
+                $q->whereNull('employee_support_id')
+                  ->orWhere('employee_support_id', '!=', auth()->id());
+            });
+        }
+
         // Search
         if ($request->search) {
             $search = $request->search;
@@ -756,6 +763,13 @@ class CustomEventController extends Controller
         $query = Model::
         with("user:id,name", "employee_support:id,name")
         ->onlyTrashed();
+
+        if (auth()->check()) {
+            $query->where(function ($q) {
+                $q->whereNull('employee_support_id')
+                  ->orWhere('employee_support_id', '!=', auth()->id());
+            });
+        }
 
         // Search
         if ($request->search) {

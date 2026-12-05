@@ -62,10 +62,10 @@
 - `GET /admin/sa-closed-events` (`sa_closed_events`)
 - `GET /admin/sa-current-events` (`sa_current_events`)
 - `GET /admin/sa-deleted-events` (`sa_deleted_events`)
-- `GET /admin/events/all_events` (`all_events`)
-- `GET /admin/events/all_current_events` (`all_current_events`)
-- `GET /admin/events/all_closed_events` (`all_closed_events`)
-- `GET /admin/events/all_deleted_events` (`all_deleted_events`)
+- `GET /admin/events/all_events` (`all_events`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
+- `GET /admin/events/all_current_events` (`all_current_events`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
+- `GET /admin/events/all_closed_events` (`all_closed_events`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
+- `GET /admin/events/all_deleted_events` (`all_deleted_events`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
 
 #### Query Params (اختيارية حسب الـ Endpoint):
 | Param | النوع | الوصف |
@@ -221,8 +221,8 @@
 ### 4.1 جلب الأحداث المخصصة (Fetch)
 
 المسارات:
-- `GET /admin/custom_events` (`index`)
-- `GET /admin/custom_events/deleted_custom_events` (`deleted_custom_events`)
+- `GET /admin/custom_events` (`index`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
+- `GET /admin/custom_events/deleted_custom_events` (`deleted_custom_events`) — يستثني الأحداث التي `employee_support_id = auth()->id()`
 
 #### Query Params:
 | Param | النوع | الوصف |

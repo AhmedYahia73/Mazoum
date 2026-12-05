@@ -1457,6 +1457,12 @@ class EventsController extends Controller
 
         // بداية الـ query
         $query = $onlyTrashed ? Model::onlyTrashed() : Model::where('is_open', $isOpen);
+        if (auth()->check()) {
+            $query->where(function ($q) {
+                $q->whereNull('employee_support_id')
+                  ->orWhere('employee_support_id', '!=', auth()->id());
+            });
+        }
         $query->with("user:id,name,mobile", "employee:id,name", "scan_employee:id,email,pass", "employee_support:id,name")
             ->select([
                 'id','title','address','file','user_id',

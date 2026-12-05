@@ -35,4 +35,8 @@ return [
         'instance_id' => env('ULTRAMSG_INSTANCE_ID'),
     ],
 
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Events\UserCallEvent;
+use App\Models\User;
 use App\Models\UserCall;
 use App\Services\Agora\AgoraService;
 use App\Services\Agora\RtcTokenBuilder;
@@ -16,11 +17,16 @@ class UserCallService
 
     protected $agoraService;
     protected $chatService;
+    protected $firebaseService;
 
-    public function __construct(AgoraService $agoraService, UserChatService $chatService)
-    {
+    public function __construct(
+        AgoraService $agoraService,
+        UserChatService $chatService,
+        FirebaseNotificationService $firebaseService
+    ) {
         $this->agoraService = $agoraService;
         $this->chatService = $chatService;
+        $this->firebaseService = $firebaseService;
     }
 
     /**
@@ -141,6 +147,10 @@ class UserCallService
             'call_type'    => $callType,
             'caller_name'  => $callerName,
         ]);
+
+        if ($identity['is_admin_side']) {
+            $this->sendIncomingCallNotification($targetUserId, $callType, $callerName, $channelName);
+        }
 
         return [
             'app_id'       => $this->agoraService->getAppId(),
@@ -282,5 +292,27 @@ class UserCallService
         } while (UserCall::where('channel_name', $channelName)->exists());
 
         return $channelName;
+    }
+
+    /**
+     * Send an incoming call push notification via Firebase to the target user's device_token.
+     */
+    protected function sendIncomingCallNotification(int $targetUserId, string $callType, string $callerName, string $channelName): void
+    {
+        $user = User::select(['id', 'device_token'])->find($targetUserId);
+        if (!$user || empty($user->device_token)) {
+            return;
+        }
+
+        $callLabel = $callType === 'video' ? 'مكالمة فيديو' : 'مكالمة صوتية';
+        $title = "you_have_call {$callLabel} واردة";
+        $body = "you_have_call لديك {$callLabel} واردة من {$callerName}";
+
+        $this->firebaseService->sendToToken($user->device_token, $title, $body, [
+            'key'          => 'you_have_call',
+            'channel_name' => $channelName,
+            'call_type'    => $callType,
+            'caller_name'  => $callerName,
+        ]);
     }
 }

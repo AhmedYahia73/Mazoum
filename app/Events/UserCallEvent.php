@@ -40,10 +40,19 @@ class UserCallEvent implements ShouldBroadcastNow
      */
     public function broadcastOn()
     {
-        return [
+        $channels = [
             new PrivateChannel('user-chat.' . $this->userId),
-            new Channel('admin-user-chat'),
+            new Channel('user-chat.' . $this->userId),
         ];
+
+        $isAdminIncoming = $this->action === 'incoming'
+            && in_array($this->callData['caller_type'] ?? null, ['admin', 'employee'], true);
+
+        if (!$isAdminIncoming) {
+            $channels[] = new Channel('admin-user-chat');
+        }
+
+        return $channels;
     }
 
     /**
@@ -72,6 +81,9 @@ class UserCallEvent implements ShouldBroadcastNow
         if ($this->action === 'incoming') {
             $payload['call_type'] = $this->callData['call_type'] ?? 'voice';
             $payload['caller_name'] = $this->callData['caller_name'] ?? 'الدعم الفني';
+            if (!empty($this->callData['caller_type'])) {
+                $payload['caller_type'] = $this->callData['caller_type'];
+            }
         } elseif ($this->action === 'accepted') {
             $payload['call_type'] = $this->callData['call_type'] ?? 'voice';
         }

@@ -146,6 +146,7 @@ class UserCallService
             'channel_name' => $channelName,
             'call_type'    => $callType,
             'caller_name'  => $callerName,
+            'caller_type'  => $identity['type'],
         ]);
 
         if ($identity['is_admin_side']) {

@@ -1433,6 +1433,120 @@ if (! function_exists('SendCustomMessageV2ArTemplate')) {
     }
 }
 
+if (! function_exists('SendCustomMessageV3ArTemplate')) {
+
+    /**
+     * إرسال رسالة مخصصة (هيدر ميديا + متغيرين في النص + زرين تفاعليين reply__message و price_quote)
+     */
+    function SendCustomMessageV3ArTemplate($to, $template_name, $language, $param1, $param2, $image_url, $phone_numer_id, $token, $type = "image")
+    {
+        $cleanParam = function ($val, $fallback = '-') {
+            if ($val === null || $val === '') {
+                return $fallback;
+            }
+            $str = is_array($val) ? json_encode($val, JSON_UNESCAPED_UNICODE) : (string) $val;
+            $str = preg_replace('/[\r\n\t]+/', ' ', $str);
+            $str = trim(preg_replace('/\s{2,}/u', ' ', $str));
+            return $str !== '' ? $str : $fallback;
+        };
+
+        $p1 = $cleanParam($param1, 'ضيفنا العزيز');
+        $p2 = $cleanParam($param2, '-');
+
+        $headerFileUrl = !empty($image_url) ? $image_url : asset('11.png');
+        $headerFileUrl = preg_replace('#^https?://(localhost|127\.0\.0\.1)(:\d+)?#i', 'https://mazoom.online', $headerFileUrl);
+
+        $headerType = match (strtolower((string) $type)) {
+            'video' => 'video',
+            'pdf', 'document' => 'document',
+            default => 'image',
+        };
+
+        if ($headerType === 'image' && class_exists('\App\Services\WhatsApp\WhatsAppMediaOptimizerService')) {
+            $headerFileUrl = \App\Services\WhatsApp\WhatsAppMediaOptimizerService::optimizeHeaderImageUrl($headerFileUrl);
+        }
+
+        $headerParameter = [
+            'type' => $headerType,
+            $headerType => [
+                'link' => $headerFileUrl,
+            ],
+        ];
+
+        if ($headerType === 'document') {
+            $parsedPath = parse_url($headerFileUrl, PHP_URL_PATH);
+            $docName = $parsedPath ? basename($parsedPath) : 'document.pdf';
+            $headerParameter[$headerType]['filename'] = $docName;
+        }
+
+        $fullUrl = 'https://graph.facebook.com/v18.0/' . $phone_numer_id . '/messages';
+        $client = new \GuzzleHttp\Client();
+
+        $sendPayload = function ($components) use ($client, $fullUrl, $to, $template_name, $language, $token) {
+            $payload = [
+                'messaging_product' => 'whatsapp',
+                'recipient_type'    => 'individual',
+                'to'                => $to,
+                'type'              => 'template',
+                'template'          => [
+                    'name'       => $template_name,
+                    'language'   => ['code' => $language],
+                    'components' => $components,
+                ],
+            ];
+
+            return $client->post($fullUrl, [
+                'http_errors' => false,
+                'headers'     => [
+                    'Authorization' => 'Bearer ' . $token,
+                    'Content-Type'  => 'application/json',
+                ],
+                'json'        => $payload,
+            ]);
+        };
+
+        $components = [
+            [
+                'type' => 'header',
+                'parameters' => [$headerParameter],
+            ],
+            [
+                'type' => 'body',
+                'parameters' => [
+                    ['type' => 'text', 'text' => $p1],
+                    ['type' => 'text', 'text' => $p2],
+                ],
+            ],
+            [
+                'type' => 'button',
+                'sub_type' => 'quick_reply',
+                'index' => '0',
+                'parameters' => [
+                    ['type' => 'payload', 'payload' => 'reply__message']
+                ],
+            ],
+            [
+                'type' => 'button',
+                'sub_type' => 'quick_reply',
+                'index' => '1',
+                'parameters' => [
+                    ['type' => 'payload', 'payload' => 'price_quote']
+                ],
+            ],
+        ];
+
+        $response = $sendPayload($components);
+        if ($response && $response->getStatusCode() === 200) {
+            return $response;
+        }
+
+        $bodyRaw = $response ? (string) $response->getBody() : '';
+        \Illuminate\Support\Facades\Log::error("SendCustomMessageV3ArTemplate error for {$template_name}: " . $bodyRaw);
+
+        return $response;
+    }
+}
+
 
 
 if (! function_exists('SendArFlowV1Template')) {

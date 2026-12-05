@@ -1144,15 +1144,15 @@ class EventUersController extends Controller
  
                                 $type = "image";
                                 if($request->type == "pdf"){
-                                    $template_name = 'pdf_message';
+                                    $template_name = 'pdf_message2';
                                     $type = "document";
                                 }
                                 elseif($request->type == "video"){
-                                    $template_name = 'vide_message';
+                                    $template_name = 'vide_message2';
                                     $type = "video";
                                 }
                                 else{
-                                    $template_name = 'custom_message';
+                                    $template_name = 'image_message';
                                     $type = "image";
                                 }
                                 $language = 'ar';
@@ -1163,16 +1163,11 @@ class EventUersController extends Controller
                                 $sender_id      = $this->get_phone_id($request->phone_setting_id);
                                 $phone_numer_id = $this->get_phone_id($request->phone_setting_id);
 
-                                $number = '966593907079';
-
                                 $param1 = $user_event->name;
                                 $param2 = $message;
-                                $param3 = $event->title ?? '-';
-                                $param4 = $event->date ?? '-';
-                                $param5 = $event->address ?? '-';
                                 $image_url = $url_image;
 
-                                $response = SendCustomMessageV2ArTemplate($to, $template_name, $language, $param1, $param2, $image_url, $phone_numer_id, $token, $type, $param3, $param4, $param5);
+                                $response = SendCustomMessageV3ArTemplate($to, $template_name, $language, $param1, $param2, $image_url, $phone_numer_id, $token, $type);
 
                                 if ($response != null && $response->getStatusCode() == 200) {
 

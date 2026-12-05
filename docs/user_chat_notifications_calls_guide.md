@@ -70,33 +70,34 @@ Calls use **three** coordinated layers:
 
 When an Admin or Employee calls a User, the backend:
 1. Broadcasts `user_call_event` (`action: "incoming"`) on Pusher channel `private-user-chat.{user_id}`.
-2. Sends an **FCM push notification** to `users.device_token` with `you_have_call` at the start of `title` and `body`, plus `data.key = "you_have_call"`.
+2. Sends a **data-only high-priority FCM push** (without a `notification` object) to `users.device_token` with `data.key = "you_have_call"` and `android.priority = "high"`, `android.ttl = "60s"`, so Android always delivers it to `onMessageReceived()` to display a full-screen incoming-call UI.
 
-**FCM Payload for Incoming Call:**
+**FCM Payload for Incoming Call (Data-Only):**
 ```json
 {
-  "notification": {
-    "title": "you_have_call مكالمة صوتية واردة",
-    "body": "you_have_call لديك مكالمة صوتية واردة من الدعم الفني"
-  },
-  "data": {
-    "key": "you_have_call",
-    "channel_name": "call_15_abc123",
-    "call_type": "voice",
-    "caller_name": "الدعم الفني",
-    "deep_link": "mazoom://support-call/call_15_abc123"
+  "message": {
+    "token": "<current_user_fcm_token>",
+    "data": {
+      "key": "you_have_call",
+      "channel_name": "call_15_abc123",
+      "call_type": "voice",
+      "caller_name": "الدعم الفني",
+      "deep_link": "mazoom://support-call/call_15_abc123"
+    },
+    "android": {
+      "priority": "high",
+      "ttl": "60s"
+    }
   }
 }
 ```
-*(For video calls, `call_type` is `"video"` and the Arabic label is `"مكالمة فيديو"`.)*
+*(For video calls, `call_type` is `"video"`.)*
 
 **Exact Rules for Opening the Incoming Call Screen:**
 Open the **Incoming Call Screen** immediately when **either** of these arrives (and deduplicate by `channel_name` so you don't open it twice):
 1. **Via Firebase (Foreground, Background, or Terminated):**
-   - `data.key === "you_have_call"` **OR**
-   - `notification.title` starts with `"you_have_call"` **OR** `notification.body` starts with `"you_have_call"`.
-   - **Display tip:** Strip the `"you_have_call "` prefix before rendering the title/body in your custom UI or CallKit/ConnectionService screen.
-   - Extract `channel_name`, `call_type` (`"voice"` | `"video"`), and `caller_name` from `data`.
+   - `data.key === "you_have_call"`.
+   - Display the full-screen incoming-call alert with Answer/Decline buttons and ringtone using `data.channel_name`, `data.call_type`, and `data.caller_name`.
 2. **Via Pusher (`user_call_event` with `action === "incoming"`):**
    - Extract `channel_name`, `call_type`, and `caller_name` from the event payload.
 

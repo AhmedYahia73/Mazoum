@@ -58,9 +58,45 @@ class FirebaseNotificationService
     }
 
     /**
-     * Send a push notification to a single FCM device token via FCM HTTP v1 API.
+     * Send a standard notification + data push to a single FCM device token via FCM HTTP v1 API.
      */
     public function sendToToken(string $deviceToken, string $title, string $body, array $data = []): bool
+    {
+        $message = [
+            'notification' => [
+                'title' => $title,
+                'body' => $body,
+            ],
+        ];
+
+        $stringData = $this->stringifyData($data);
+        if ($stringData !== []) {
+            $message['data'] = $stringData;
+        }
+
+        return $this->sendMessagePayload($deviceToken, $message);
+    }
+
+    /**
+     * Send a data-only push (no notification object) to a single FCM device token.
+     */
+    public function sendDataOnlyToToken(string $deviceToken, array $data, array $android = []): bool
+    {
+        $message = [
+            'data' => $this->stringifyData($data),
+        ];
+
+        if ($android !== []) {
+            $message['android'] = $android;
+        }
+
+        return $this->sendMessagePayload($deviceToken, $message);
+    }
+
+    /**
+     * Dispatch an FCM HTTP v1 message payload to a single device token.
+     */
+    private function sendMessagePayload(string $deviceToken, array $message): bool
     {
         $deviceToken = trim($deviceToken);
         if ($deviceToken === '') {
@@ -77,19 +113,7 @@ class FirebaseNotificationService
 
             $accessToken = $this->getAccessToken($credentials);
             $endpoint = "https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send";
-
-            $message = [
-                'token' => $deviceToken,
-                'notification' => [
-                    'title' => $title,
-                    'body' => $body,
-                ],
-            ];
-
-            $stringData = $this->stringifyData($data);
-            if ($stringData !== []) {
-                $message['data'] = $stringData;
-            }
+            $message['token'] = $deviceToken;
 
             $response = Http::withToken($accessToken)
                 ->timeout(10)

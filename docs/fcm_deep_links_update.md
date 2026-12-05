@@ -24,23 +24,28 @@ All Firebase Cloud Messaging (FCM) payloads sent by the Mazoum backend now inclu
 ```
 > **Note:** In FCM HTTP v1, all values inside `data` are strings, and optional fields that are `null` on the server (such as `url` or `item_id` when unused) are omitted.
 
-### 1.2 Incoming Support Call Notification
+### 1.2 Incoming Support Call Notification (Data-Only, High Priority)
+Support call pushes omit the `notification` object so Android always invokes `onMessageReceived()` to display a full-screen incoming-call UI with Answer/Decline buttons and ringtone:
+
 ```json
 {
-  "notification": {
-    "title": "you_have_call مكالمة صوتية واردة",
-    "body": "you_have_call لديك مكالمة صوتية واردة من الدعم الفني"
-  },
-  "data": {
-    "key": "you_have_call",
-    "channel_name": "call_15_abc123",
-    "call_type": "voice",
-    "caller_name": "الدعم الفني",
-    "deep_link": "mazoom://support-call/call_15_abc123"
+  "message": {
+    "token": "<current_user_fcm_token>",
+    "data": {
+      "key": "you_have_call",
+      "channel_name": "call_15_abc123",
+      "call_type": "voice",
+      "caller_name": "الدعم الفني",
+      "deep_link": "mazoom://support-call/call_15_abc123"
+    },
+    "android": {
+      "priority": "high",
+      "ttl": "60s"
+    }
   }
 }
 ```
-*(For video calls, `call_type` is `"video"` and the Arabic label is `"مكالمة فيديو"`.)*
+*(For video calls, `call_type` is `"video"`.)*
 
 ---
 
@@ -61,8 +66,8 @@ All Firebase Cloud Messaging (FCM) payloads sent by the Mazoum backend now inclu
 ## 3. Recommended Mobile Handling
 
 1. **Incoming Call Detection (Foreground / Background / Terminated):**
-   - Check `data.key === "you_have_call"` (or `notification.title.startsWith("you_have_call")`).
-   - Open the Incoming Call screen using `data.channel_name`, `data.call_type`, `data.caller_name` (or parse `data.deep_link`).
+   - Check `data.key === "you_have_call"`.
+   - Display your full-screen incoming-call alert (Answer/Decline + ringtone) using `data.channel_name`, `data.call_type`, `data.caller_name` (or parse `data.deep_link`).
    - Deduplicate by `channel_name` if the Pusher event `user_call_event` (`action: "incoming"`) also arrives.
 2. **Notification Tap Navigation (Background / Terminated):**
    - Read `data.deep_link` from `onMessageOpenedApp` and `getInitialMessage()` and route directly to the matching screen.

@@ -305,16 +305,19 @@ class UserCallService
             return;
         }
 
-        $callLabel = $callType === 'video' ? 'مكالمة فيديو' : 'مكالمة صوتية';
-        $title = "you_have_call {$callLabel} واردة";
-        $body = "you_have_call لديك {$callLabel} واردة من {$callerName}";
-
-        $this->firebaseService->sendToToken($user->device_token, $title, $body, [
-            'key'          => 'you_have_call',
-            'channel_name' => $channelName,
-            'call_type'    => $callType,
-            'caller_name'  => $callerName,
-            'deep_link'    => FirebaseNotificationService::buildDeepLink('support_call', $channelName),
-        ]);
+        $this->firebaseService->sendDataOnlyToToken(
+            $user->device_token,
+            [
+                'key'          => 'you_have_call',
+                'channel_name' => $channelName,
+                'call_type'    => $callType,
+                'caller_name'  => $callerName,
+                'deep_link'    => FirebaseNotificationService::buildDeepLink('support_call', $channelName),
+            ],
+            [
+                'priority' => 'high',
+                'ttl'      => '60s',
+            ]
+        );
     }
 }

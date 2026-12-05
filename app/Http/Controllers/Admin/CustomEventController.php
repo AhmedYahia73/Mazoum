@@ -731,7 +731,7 @@ class CustomEventController extends Controller
     public function index(Request $request)
     {
         $query = Model::
-        with("user:id,name");
+        with("user:id,name", "employee_support:id,name");
 
         // Search
         if ($request->search) {
@@ -754,7 +754,7 @@ class CustomEventController extends Controller
     public function deleted_custom_events(Request $request)
     {
         $query = Model::
-        with("user:id,name")
+        with("user:id,name", "employee_support:id,name")
         ->onlyTrashed();
 
         // Search
@@ -800,7 +800,7 @@ class CustomEventController extends Controller
     
     public function show($id)
     {
-        $Item = Model::findOrFail($id);
+        $Item = Model::with("employee_support:id,name")->findOrFail($id);
         return response()->json([
             'Item' =>  $Item, 
         ]);  
@@ -896,6 +896,7 @@ class CustomEventController extends Controller
             "qr_width", "qr_x", "qr_y", "lat", "lng", "pdf_bottom",
             'image_height', 'image_width', 'text_color', "show_data_pdf",
             "scan_gender", "congratulation_msg",
+            "is_reply_voice", "employee_support_id",
         ]);
 
         $path = 'images';

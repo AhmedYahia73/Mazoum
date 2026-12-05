@@ -25,16 +25,18 @@ class Events extends Model
         'name_qr', 'number_qr', 'qr_height', 'qr_width', 'qr_x', 'qr_y', 'resend_qr',
         'image_height', 'image_width', 'text_color', 'pdf', 'country_id',
         'pdf_bottom', 'show_data_pdf', "phone_setting_id", "name", "scan_gender",
-        "send_type", "send_date", "congratulation_msg",
+        "send_type", "send_date", "congratulation_msg", "is_reply_voice", "employee_support_id",
     ];
 
     protected $attributes = [
         'congratulation_msg' => true,
+        'is_reply_voice' => false,
     ];
 
     protected $casts = [
         'send_date' => 'datetime',
         'congratulation_msg' => 'boolean',
+        'is_reply_voice' => 'boolean',
     ];
 
     public function event_users()
@@ -79,6 +81,11 @@ class Events extends Model
     public function employee()
     {
         return $this->belongsTo('App\Models\User', 'assistant_id');
+    }
+
+    public function employee_support()
+    {
+        return $this->belongsTo('App\Models\User', 'employee_support_id');
     }
 
 

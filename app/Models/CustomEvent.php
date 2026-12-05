@@ -23,15 +23,18 @@ class CustomEvent extends Model
         "qr_width", "qr_x", "qr_y", "lat", "lng",
         'scan_assistant_id', "resend_qr", "name",
         'image_height', 'image_width', 'text_color',
-        "video", "pdf", "show_data_pdf", "pdf_bottom", "scan_gender", "congratulation_msg"
+        "video", "pdf", "show_data_pdf", "pdf_bottom", "scan_gender", "congratulation_msg",
+        "is_reply_voice", "employee_support_id",
     ];
 
     protected $attributes = [
         'congratulation_msg' => true,
+        'is_reply_voice' => false,
     ];
 
     protected $casts = [
         'congratulation_msg' => 'boolean',
+        'is_reply_voice' => 'boolean',
     ];
 
     protected $appends = ["map", "video_url"];
@@ -66,6 +69,11 @@ class CustomEvent extends Model
     public function user()
     {
         return $this->belongsTo('App\Models\User', 'user_id');
+    }
+
+    public function employee_support()
+    {
+        return $this->belongsTo('App\Models\User', 'employee_support_id');
     }
 
   	protected static function boot() {

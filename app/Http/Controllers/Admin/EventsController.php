@@ -221,11 +221,12 @@ class EventsController extends Controller
         // بداية الـ query
         $query = Model::where('country_code', 'kw')
                     ->where('is_open', 'yes')
-                    ->with("user:id,name,mobile", "employee:id,name")
+                    ->with("user:id,name,mobile", "employee:id,name", "employee_support:id,name")
                     ->select([
                         'id','title','address','file','user_id',
                         'first_name','last_name','date','time', 'image',
-                        'assistant_id', 'send_type', 'send_date', 'congratulation_msg'
+                        'assistant_id', 'send_type', 'send_date', 'congratulation_msg',
+                        'is_reply_voice', 'employee_support_id'
                     ]);
 
         // ✔️ search
@@ -265,7 +266,7 @@ class EventsController extends Controller
 
         $query = Model::where('country_code', 'sa')
             ->where('is_open', 'yes')
-            ->with('user:id,name', "employee:id,name");
+            ->with('user:id,name', "employee:id,name", "employee_support:id,name");
 
 
         // 🔎 Search
@@ -300,6 +301,8 @@ class EventsController extends Controller
             'send_type',
             'send_date',
             'congratulation_msg',
+            'is_reply_voice',
+            'employee_support_id',
         ]);
 
         return response()->json($Items);
@@ -320,9 +323,9 @@ class EventsController extends Controller
         }
 
         $Item = Model::where('country_code','kw')
-        ->with("user:id,name", "employee:id,name")->where('is_open','no')
+        ->with("user:id,name", "employee:id,name", "employee_support:id,name")->where('is_open','no')
         ->get(['id','title','address', 'image', 'file','user_id',
-        'first_name' , 'last_name','date','time', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
+        'first_name' , 'last_name','date','time', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
          
         return response()->json([
             "Items" => $Item
@@ -341,10 +344,10 @@ class EventsController extends Controller
         }
 
         $Item = Model::where('country_code','kw')
-        ->with("user:id,name", "employee:id,name")
+        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
         ->where('is_open','current')
         ->get(['id','title','address','file','user_id','first_name' , 
-        'last_name','date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
+        'last_name','date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
          
         return response()->json([
             "Items" => $Item
@@ -362,10 +365,10 @@ class EventsController extends Controller
         }
 
         $Item = Model::onlyTrashed()
-        ->with("user:id,name")->where('country_code','kw')->get([
+        ->with("user:id,name", "employee_support:id,name")->where('country_code','kw')->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg']);
+            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "deleted_items" => $Item
@@ -385,11 +388,11 @@ class EventsController extends Controller
         }
 
         $Item = Model::where('country_code','sa')
-        ->with("user:id,name", "employee:id,name")
+        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
         ->where('is_open','no')->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
+            'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "closed_events" => $Item
@@ -408,9 +411,9 @@ class EventsController extends Controller
         }
 
         $Item = Model::where('country_code','sa')->where('is_open','current')
-        ->with("user:id,name", "employee:id,name")
+        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
         ->get(['id','title','address','file','user_id',
-        'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg']);
+        'date','time', 'image', 'assistant_id', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "current_events" => $Item
@@ -428,11 +431,11 @@ class EventsController extends Controller
         }
 
         $Item = Model::onlyTrashed()
-        ->with("user:id,name")->where('country_code','sa')
+        ->with("user:id,name", "employee_support:id,name")->where('country_code','sa')
         ->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg']);
+            'date','time', 'image', 'send_type', 'send_date', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
        
         return response()->json([
             "sa_deleted_items" => $Item
@@ -546,7 +549,7 @@ class EventsController extends Controller
      */
     public function show($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = Model::withTrashed()->with('employee_support:id,name')->findOrFail($id);
 
         $event_user_ids = EventUserActions::where('event_id',$Item->id)->pluck('event_user_id')->toArray();
         $event_user_ids = array_unique($event_user_ids);
@@ -1217,6 +1220,7 @@ class EventsController extends Controller
             'name_qr', 'number_qr', 'qr_height', 'qr_width', 'qr_x', 'qr_y', 'resend_qr',
             'image_height', 'image_width', 'text_color', 'pdf', 'pdf_bottom', 
             'show_data_pdf', 'phone_setting_id', "name", "scan_gender", "send_type", "send_date", "congratulation_msg",
+            "is_reply_voice", "employee_support_id",
         ]);
 
         if(! isset($modelClass)) {
@@ -1453,11 +1457,12 @@ class EventsController extends Controller
 
         // بداية الـ query
         $query = $onlyTrashed ? Model::onlyTrashed() : Model::where('is_open', $isOpen);
-        $query->with("user:id,name,mobile", "employee:id,name", "scan_employee:id,email,pass")
+        $query->with("user:id,name,mobile", "employee:id,name", "scan_employee:id,email,pass", "employee_support:id,name")
             ->select([
                 'id','title','address','file','user_id',
                 'first_name','last_name','date','time', 'image',
-                'assistant_id', 'scan_assistant_id', 'send_type', 'send_date', 'congratulation_msg'
+                'assistant_id', 'scan_assistant_id', 'send_type', 'send_date', 'congratulation_msg',
+                'is_reply_voice', 'employee_support_id'
             ]);
 
         if ($request->country_id) {

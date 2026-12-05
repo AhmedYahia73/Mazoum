@@ -52,6 +52,8 @@ class CustomEvent extends FormRequest
                     "scan_gender" => "sometimes|in:male,female",
                     'pdf' => ['required'],
                     'congratulation_msg' => ['sometimes', 'boolean'],
+                    'is_reply_voice' => ['required', 'boolean'],
+                    'employee_support_id' => ['required', 'exists:users,id'],
                 ];
             case 'PUT':
             case 'PATCH':
@@ -86,6 +88,8 @@ class CustomEvent extends FormRequest
                     'pdf' => ['required'],
                     "scan_gender" => "sometimes|in:male,female",
                     'congratulation_msg' => ['sometimes', 'boolean'],
+                    'is_reply_voice' => ['required', 'boolean'],
+                    'employee_support_id' => ['required', 'exists:users,id'],
                 ];
 
             default:

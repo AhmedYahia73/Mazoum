@@ -1436,7 +1436,7 @@ if (! function_exists('SendCustomMessageV2ArTemplate')) {
 if (! function_exists('SendCustomMessageV3ArTemplate')) {
 
     /**
-     * إرسال رسالة مخصصة (هيدر ميديا + متغيرين في النص + زرين تفاعليين reply__message و price_quote)
+     * إرسال رسالة مخصصة (هيدر ميديا + متغيرين في النص بدون أزرار)
      */
     function SendCustomMessageV3ArTemplate($to, $template_name, $language, $param1, $param2, $image_url, $phone_numer_id, $token, $type = "image")
     {
@@ -1515,22 +1515,6 @@ if (! function_exists('SendCustomMessageV3ArTemplate')) {
                 'parameters' => [
                     ['type' => 'text', 'text' => $p1],
                     ['type' => 'text', 'text' => $p2],
-                ],
-            ],
-            [
-                'type' => 'button',
-                'sub_type' => 'quick_reply',
-                'index' => '0',
-                'parameters' => [
-                    ['type' => 'payload', 'payload' => 'reply__message']
-                ],
-            ],
-            [
-                'type' => 'button',
-                'sub_type' => 'quick_reply',
-                'index' => '1',
-                'parameters' => [
-                    ['type' => 'payload', 'payload' => 'price_quote']
                 ],
             ],
         ];

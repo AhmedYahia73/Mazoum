@@ -730,41 +730,30 @@ class CustomEventController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Model::
-        with("user:id,name", "employee_support:id,name");
+        return $this->get_custom_events_paginated($request);
+    }
 
-        if (auth()->check()) {
-            $query->where(function ($q) {
-                $q->whereNull('employee_support_id')
-                  ->orWhere('employee_support_id', '!=', auth()->id());
-            });
-        }
-
-        // Search
-        if ($request->search) {
-            $search = $request->search;
-
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%$search%")
-                ->orWhere('address', 'like', "%$search%");
-            });
-        }
-
-        // Pagination
-        $Item = $query->paginate(15); // عدد العناصر في الصفحة
-
-        return response()->json([
-            'Item' => $Item,
-        ]); 
+    public function support_custom_events(Request $request)
+    {
+        return $this->get_custom_events_paginated($request, false, true);
     }
     
     public function deleted_custom_events(Request $request)
     {
-        $query = Model::
-        with("user:id,name", "employee_support:id,name")
-        ->onlyTrashed();
+        return $this->get_custom_events_paginated($request, true);
+    }
 
-        if (auth()->check()) {
+    private function get_custom_events_paginated(Request $request, $onlyTrashed = false, $onlySupport = false)
+    {
+        $query = Model::with("user:id,name", "employee_support:id,name");
+
+        if ($onlyTrashed) {
+            $query->onlyTrashed();
+        }
+
+        if ($onlySupport) {
+            $query->where('employee_support_id', auth()->id());
+        } elseif (auth()->check()) {
             $query->where(function ($q) {
                 $q->whereNull('employee_support_id')
                   ->orWhere('employee_support_id', '!=', auth()->id());

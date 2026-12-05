@@ -198,6 +198,7 @@ Route::delete('events/voice_msgs/delete/{id}', 'EventsController@delete_voice_ms
 Route::get('events/voice_msgs/{id}', 'EventsController@voice_msgs');
 Route::get('events/phones_lists', 'EventsController@phones_lists');
 Route::get('events/all_events', 'EventsController@all_events');
+Route::get('events/support_events', 'EventsController@support_events');
 Route::get('events/all_current_events', 'EventsController@all_current_events');
 Route::get('events/all_closed_events', 'EventsController@all_closed_events');
 Route::get('events/all_deleted_events', 'EventsController@all_deleted_events');
@@ -219,6 +220,7 @@ Route::get('sa-events', 'EventsController@sa_events');
 
 Route::get('events/phones_lists', 'EventsController@phones_lists');
 Route::get('events/all_events', 'EventsController@all_events');
+Route::get('events/support_events', 'EventsController@support_events');
 Route::get('events/all_current_events', 'EventsController@all_current_events');
 Route::get('events/all_closed_events', 'EventsController@all_closed_events');
 Route::get('events/all_deleted_events', 'EventsController@all_deleted_events');
@@ -534,6 +536,7 @@ Route::get('custom_events/excel_qr_count/{id}', 'CustomEventController@excel_qr_
 Route::post('custom_events/remember_users_to_event', 'CustomEventController@remember_users_to_event');
 Route::get('custom_events/restore_deleted/{id}', 'CustomEventController@restore_deleted');
 Route::get('custom_events/deleted_custom_events', 'CustomEventController@deleted_custom_events');
+Route::get('custom_events/support_custom_events', 'CustomEventController@support_custom_events');
 Route::resource('custom_events', 'CustomEventController', [
     'names' => 'admin.custom_events',
     'except' => ['update'],

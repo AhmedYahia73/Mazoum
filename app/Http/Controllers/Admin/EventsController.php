@@ -1421,6 +1421,11 @@ class EventsController extends Controller
         return $this->get_events_paginated($request, 'yes');
     }
 
+    public function support_events(Request $request)
+    {
+        return $this->get_events_paginated($request, 'yes', false, true);
+    }
+
     public function all_current_events(Request $request)
     { 
         return $this->get_events_paginated($request, 'current');
@@ -1436,7 +1441,7 @@ class EventsController extends Controller
         return $this->get_events_paginated($request, null, true);
     }
 
-    private function get_events_paginated(Request $request, $isOpen = 'yes', $onlyTrashed = false)
+    private function get_events_paginated(Request $request, $isOpen = 'yes', $onlyTrashed = false, $onlySupport = false)
     {
         $validator = Validator::make($request->all(), [
             'country_id'   => 'sometimes|exists:countries,id',
@@ -1457,7 +1462,9 @@ class EventsController extends Controller
 
         // بداية الـ query
         $query = $onlyTrashed ? Model::onlyTrashed() : Model::where('is_open', $isOpen);
-        if (auth()->check()) {
+        if ($onlySupport) {
+            $query->where('employee_support_id', auth()->id());
+        } elseif (auth()->check()) {
             $query->where(function ($q) {
                 $q->whereNull('employee_support_id')
                   ->orWhere('employee_support_id', '!=', auth()->id());

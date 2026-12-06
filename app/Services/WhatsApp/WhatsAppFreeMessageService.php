@@ -194,6 +194,34 @@ class WhatsAppFreeMessageService
     }
 
     /**
+     * تجهيز هيدر وسائط (صورة / فيديو / مستند) لرسائل الأزرار التفاعلية مع رفع الملف المحلي تلقائياً إن وجد
+     */
+    private static function buildInteractiveMediaHeader(
+        string $mediaType,
+        string $url,
+        ?string $phoneNumberId = null,
+        ?string $token = null,
+        ?string $filename = null
+    ): array {
+        $localPath = self::resolveLocalMediaPath($url);
+        $mediaId = $localPath ? self::uploadLocalMedia($localPath, $phoneNumberId, $token) : null;
+
+        $mediaPayload = $mediaId
+            ? ['id' => $mediaId]
+            : ['link' => self::resolvePublicMediaUrl($url)];
+
+        if ($mediaType === 'document') {
+            $pathName = parse_url($url, PHP_URL_PATH);
+            $mediaPayload['filename'] = $filename ?: (!empty($pathName) ? basename($pathName) : 'invitation.pdf');
+        }
+
+        return [
+            'type' => $mediaType,
+            $mediaType => $mediaPayload,
+        ];
+    }
+
+    /**
      * إرسال رسالة تفاعلية بأزرار مجانية بدون تمبلت (Interactive Button Message)
      * تدعم هيدر نصي أو هيدر صورة
      */
@@ -242,7 +270,7 @@ class WhatsAppFreeMessageService
             ],
         ];
 
-        // معالجة الهيدر (صورة أو نص)
+        // معالجة الهيدر (صورة، فيديو، ملف PDF، أو نص)
         if (!empty($header)) {
             if (is_string($header)) {
                 $interactive['header'] = [
@@ -251,13 +279,14 @@ class WhatsAppFreeMessageService
                 ];
             } elseif (is_array($header)) {
                 $headerType = $header['type'] ?? 'text';
-                if ($headerType === 'image' && !empty($header['link'])) {
-                    $interactive['header'] = [
-                        'type' => 'image',
-                        'image' => [
-                            'link' => self::resolvePublicMediaUrl($header['link']),
-                        ],
-                    ];
+                if (in_array($headerType, ['image', 'video', 'document'], true) && !empty($header['link'])) {
+                    $interactive['header'] = self::buildInteractiveMediaHeader(
+                        $headerType,
+                        $header['link'],
+                        $phoneNumberId,
+                        $token,
+                        $header['filename'] ?? null
+                    );
                 } elseif ($headerType === 'text' && !empty($header['text'])) {
                     $interactive['header'] = [
                         'type' => 'text',
@@ -376,7 +405,8 @@ class WhatsAppFreeMessageService
         $address = $params['param_5'] ?? ($params['address'] ?? '');
         $time = $params['param_6'] ?? ($params['time'] ?? '07:00 مساءً');
         $seatsCount = $params['param_7'] ?? ($params['users_count'] ?? 1);
-        $imageUrl = $params['image_url'] ?? null;
+        $mediaType = $params['media_type'] ?? ($params['send_type'] ?? 'image');
+        $mediaUrl = $params['media_url'] ?? ($params['image_url'] ?? null);
 
         if (!empty($customBody)) {
             $body = $customBody;
@@ -463,12 +493,25 @@ class WhatsAppFreeMessageService
         ];
 
         $header = null;
-        if (!empty($imageUrl)) {
-            $optimizedImageUrl = WhatsAppMediaOptimizerService::optimizeHeaderImageUrl($imageUrl);
-            $header = [
-                'type' => 'image',
-                'link' => $optimizedImageUrl,
-            ];
+        if (!empty($mediaUrl)) {
+            if ($mediaType === 'video') {
+                $header = [
+                    'type' => 'video',
+                    'link' => $mediaUrl,
+                ];
+            } elseif ($mediaType === 'pdf' || $mediaType === 'document') {
+                $header = [
+                    'type' => 'document',
+                    'link' => $mediaUrl,
+                    'filename' => $params['filename'] ?? 'invitation.pdf',
+                ];
+            } else {
+                $optimizedImageUrl = WhatsAppMediaOptimizerService::optimizeHeaderImageUrl($mediaUrl);
+                $header = [
+                    'type' => 'image',
+                    'link' => $optimizedImageUrl,
+                ];
+            }
         }
 
         return self::sendInteractiveButtons(

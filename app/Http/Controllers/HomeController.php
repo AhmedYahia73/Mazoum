@@ -197,8 +197,17 @@ class HomeController extends Controller
                 $param_5 = $event->address;
                 $param_6 = $event->time ? $event->time . ' مساءً ' : '07:00 مساءً';
                 $param_7 = $user_event->users_count;
-                $template_name = 'wedding_data_v25';
-                $image_url = $event->file;
+                $sendType = $event->send_type ?: 'image';
+                if ($sendType === 'video') {
+                    $template_name = 'wedding__video';
+                    $media_url = $event->video;
+                } elseif ($sendType === 'pdf') {
+                    $template_name = 'wedding__pdf';
+                    $media_url = $event->pdf;
+                } else {
+                    $template_name = 'wedding_data_v25';
+                    $media_url = $event->file;
+                }
 
                 try {
                     $response = WhatsAppFreeMessageService::sendInvitationMessage(
@@ -211,7 +220,9 @@ class HomeController extends Controller
                             'param_5' => $param_5,
                             'param_6' => $param_6,
                             'param_7' => $param_7,
-                            'image_url' => $image_url,
+                            'media_type' => $sendType,
+                            'media_url' => $media_url,
+                            'image_url' => $media_url,
                         ],
                         $phone_numer_id,
                         $token

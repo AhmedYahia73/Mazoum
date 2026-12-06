@@ -36,8 +36,131 @@ class WhatsAppFreeMessageService
         return self::sendPayload($payload, $phoneNumberId, $token);
     }
 
+    private static ?Client $httpClient = null;
+
+    private static function getHttpClient(): Client
+    {
+        if (self::$httpClient === null) {
+            self::$httpClient = new Client([
+                'connect_timeout' => 5,
+                'timeout' => 15,
+            ]);
+        }
+
+        return self::$httpClient;
+    }
+
+    /**
+     * رفع ملف وسائط محلي مباشرة إلى Meta Cloud API وإرجاع media_id
+     */
+    public static function uploadLocalMedia(
+        string $localFilePath,
+        ?string $phoneNumberId = null,
+        ?string $token = null
+    ): ?string {
+        if (!is_file($localFilePath) || !is_readable($localFilePath)) {
+            return null;
+        }
+
+        $credentials = self::resolveCredentials($phoneNumberId, $token);
+        $resolvedPhoneId = $credentials['phone_number_id'];
+        $resolvedToken = $credentials['token'];
+
+        if (empty($resolvedPhoneId) || empty($resolvedToken)) {
+            return null;
+        }
+
+        $mimeType = @mime_content_type($localFilePath) ?: 'image/png';
+        $fullUrl = 'https://graph.facebook.com/v19.0/' . $resolvedPhoneId . '/media';
+        $stream = @fopen($localFilePath, 'rb');
+
+        if ($stream === false) {
+            return null;
+        }
+
+        try {
+            $response = self::getHttpClient()->post($fullUrl, [
+                'http_errors' => false,
+                'headers' => [
+                    'Authorization' => 'Bearer ' . $resolvedToken,
+                ],
+                'multipart' => [
+                    [
+                        'name' => 'messaging_product',
+                        'contents' => 'whatsapp',
+                    ],
+                    [
+                        'name' => 'type',
+                        'contents' => $mimeType,
+                    ],
+                    [
+                        'name' => 'file',
+                        'contents' => $stream,
+                        'filename' => basename($localFilePath),
+                        'headers' => [
+                            'Content-Type' => $mimeType,
+                        ],
+                    ],
+                ],
+            ]);
+
+            $statusCode = $response->getStatusCode();
+            $body = json_decode((string) $response->getBody(), true);
+
+            if ($statusCode >= 200 && $statusCode < 300 && !empty($body['id'])) {
+                return (string) $body['id'];
+            }
+
+            Log::warning('WhatsAppFreeMessageService: Media upload failed, falling back to link', [
+                'status_code' => $statusCode,
+                'response' => $body,
+                'file' => $localFilePath,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('WhatsAppFreeMessageService: Media upload exception, falling back to link: ' . $e->getMessage(), [
+                'file' => $localFilePath,
+            ]);
+        } finally {
+            if (is_resource($stream)) {
+                @fclose($stream);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * استخراج المسار المحلي للملف من رابط أو مسار مباشر إن وجد داخل public/
+     */
+    public static function resolveLocalMediaPath(?string $urlOrPath): ?string
+    {
+        if (empty($urlOrPath)) {
+            return null;
+        }
+
+        if (is_file($urlOrPath)) {
+            return $urlOrPath;
+        }
+
+        $path = parse_url($urlOrPath, PHP_URL_PATH);
+        if (empty($path)) {
+            return null;
+        }
+
+        $relativePath = ltrim($path, '/');
+        foreach ([$relativePath, urldecode($relativePath)] as $candidate) {
+            $fullPath = public_path($candidate);
+            if (is_file($fullPath)) {
+                return $fullPath;
+            }
+        }
+
+        return null;
+    }
+
     /**
      * إرسال رسالة وسائط / صورة مجانية مع نص توضيحي (Image Message)
+     * ترفع الملف المحلي تلقائياً لخوادم ميتا للحصول على media_id لتسريع الإرسال وتفادي 131053
      */
     public static function sendImage(
         string $to,
@@ -47,11 +170,13 @@ class WhatsAppFreeMessageService
         ?string $token = null
     ): ResponseInterface {
         $cleanTo = preg_replace('/[^0-9]/', '', $to);
-        $resolvedImageUrl = self::resolvePublicMediaUrl($imageUrl);
 
-        $imageData = [
-            'link' => $resolvedImageUrl,
-        ];
+        $localPath = self::resolveLocalMediaPath($imageUrl);
+        $mediaId = $localPath ? self::uploadLocalMedia($localPath, $phoneNumberId, $token) : null;
+
+        $imageData = $mediaId
+            ? ['id' => $mediaId]
+            : ['link' => self::resolvePublicMediaUrl($imageUrl)];
 
         if (!empty($caption)) {
             $imageData['caption'] = mb_substr(trim($caption), 0, 1024);
@@ -567,8 +692,7 @@ class WhatsAppFreeMessageService
 
         $fullUrl = 'https://graph.facebook.com/v19.0/' . $resolvedPhoneId . '/messages';
 
-        $client = new Client();
-        $response = $client->post($fullUrl, [
+        $response = self::getHttpClient()->post($fullUrl, [
             'http_errors' => false,
             'headers' => [
                 'Authorization' => 'Bearer ' . $resolvedToken,

@@ -473,34 +473,41 @@ class HomeController extends Controller
                             $template_name = 'wedding_data_v2_ar';
                             $url_image = asset('qr_code/' . $image_name);
 
+                            $qrSent = false;
                             try {
                                 $response = WhatsAppFreeMessageService::sendQrCodeMessage($to, $url_image, 1, $user_event->name, $phone_numer_id, $token);
                                 if ($response && $response->getStatusCode() == 200) {
-                                    $user_event->update(['qr_sent' => 'yes']);
                                     $body = json_decode($response->getBody()->getContents(), true);
-                                    log_sent_watts_message($to, $template_name, $body['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
-                                    EventUserLogs::create([
-                                        'log' => "تم ارسال ال QR Code",
-                                        'event_id' => $user_event->event_id,
-                                        'event_user_id' => $user_event->id,
-                                        'message_id' => $user_event->message_id,
-                                        'status' => 'attend',
-                                    ]);
+                                    $qrMessageId = $body['messages'][0]['id'] ?? null;
+                                    if (!empty($qrMessageId)) {
+                                        $qrSent = true;
+                                        $user_event->update(['qr_sent' => 'yes']);
+                                        log_sent_watts_message($to, $template_name, $qrMessageId, $user_event->name, $phone_numer_id);
+                                        EventUserLogs::create([
+                                            'log' => "تم ارسال ال QR Code",
+                                            'event_id' => $user_event->event_id,
+                                            'event_user_id' => $user_event->id,
+                                            'message_id' => $user_event->message_id,
+                                            'status' => 'attend',
+                                        ]);
+                                    }
                                 }
                             } catch (\Throwable $e) {
                                 Log::error("Send free QR code error in attend (available==1): " . $e->getMessage());
                             }
 
-                            sleep(2);
-                            $template_name2 = 'send_congratulation_ar_new';
-                            try {
-                                $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($to, $phone_numer_id, $token);
-                                if ($response2 && $response2->getStatusCode() == 200) {
-                                    $body2 = json_decode($response2->getBody()->getContents(), true);
-                                    log_sent_watts_message($to, $template_name2, $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
+                            if ($qrSent) {
+                                usleep(300000);
+                                $template_name2 = 'send_congratulation_ar_new';
+                                try {
+                                    $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($to, $phone_numer_id, $token);
+                                    if ($response2 && $response2->getStatusCode() == 200) {
+                                        $body2 = json_decode($response2->getBody()->getContents(), true);
+                                        log_sent_watts_message($to, $template_name2, $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
+                                    }
+                                } catch (\Throwable $e) {
+                                    Log::error("Send free send_congratulation_ar_new Error in attend (available==1): " . $e->getMessage());
                                 }
-                            } catch (\Throwable $e) {
-                                Log::error("Send free send_congratulation_ar_new Error in attend (available==1): " . $e->getMessage());
                             }
                         } else {
                             $template_name6 = 'flow_' . $available;
@@ -695,24 +702,31 @@ class HomeController extends Controller
                         $template_name = 'wedding_data90';
                         $url_image = asset('qr_code/' . $image_name);
 
+                        $qrSent = false;
                         try {
                             $response = WhatsAppFreeMessageService::sendQrCodeMessage($mobile, $url_image, $users_count, $user_event->name, $phone_numer_id, $token);
                             if ($response && $response->getStatusCode() == 200) {
-                                $user_event->update(['qr_sent' => 'yes']);
+                                $body = json_decode($response->getBody()->getContents(), true);
+                                if (!empty($body['messages'][0]['id'])) {
+                                    $qrSent = true;
+                                    $user_event->update(['qr_sent' => 'yes']);
+                                }
                             }
                         } catch (\Throwable $e) {
                             Log::error("Send free QR Code Error in nfm_reply: " . $e->getMessage());
                         }
 
-                        sleep(2);
-                        try {
-                            $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
-                            if ($response2 && $response2->getStatusCode() == 200) {
-                                $body2 = json_decode($response2->getBody()->getContents(), true);
-                                log_sent_watts_message($mobile, 'send_congratulation_ar_new', $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
+                        if ($qrSent) {
+                            usleep(300000);
+                            try {
+                                $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
+                                if ($response2 && $response2->getStatusCode() == 200) {
+                                    $body2 = json_decode($response2->getBody()->getContents(), true);
+                                    log_sent_watts_message($mobile, 'send_congratulation_ar_new', $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
+                                }
+                            } catch (\Throwable $e) {
+                                Log::error("Send send_congratulation_ar_new Error in nfm_reply: " . $e->getMessage());
                             }
-                        } catch (\Throwable $e) {
-                            Log::error("Send send_congratulation_ar_new Error in nfm_reply: " . $e->getMessage());
                         }
                     } else {
                         try {
@@ -1016,7 +1030,10 @@ class HomeController extends Controller
 
             $this->createNotification($user_event, 'accept_event');
 
-            if ($user_event->event?->showing_qr === 'yes') {
+            $requiresQr = ($user_event->event?->showing_qr === 'yes');
+            $qrSent = false;
+
+            if ($requiresQr) {
                 $uu_id = $this->unique_uu_id();
                 $image_name = $uu_id . '-test-qr.png';
 
@@ -1035,25 +1052,34 @@ class HomeController extends Controller
                     $response = WhatsAppFreeMessageService::sendQrCodeMessage($mobile, $url_image, $usersCount, $user_event->name, $phone_numer_id, $token);
 
                     if ($response && $response->getStatusCode() == 200) {
-                        $user_event->update(['qr_sent' => 'yes']);
-                        EventUserLogs::create([
-                            'log' => "تم ارسال ال QR Code",
-                            'event_id' => $user_event->event_id,
-                            'event_user_id' => $user_event->id,
-                            'message_id' => $user_event->message_id,
-                            'status' => 'attend',
-                        ]);
+                        $body = json_decode($response->getBody()->getContents(), true);
+                        $qrMessageId = $body['messages'][0]['id'] ?? null;
+                        if (!empty($qrMessageId)) {
+                            $qrSent = true;
+                            $user_event->update(['qr_sent' => 'yes']);
+                            EventUserLogs::create([
+                                'log' => "تم ارسال ال QR Code",
+                                'event_id' => $user_event->event_id,
+                                'event_user_id' => $user_event->id,
+                                'message_id' => $user_event->message_id,
+                                'status' => 'attend',
+                            ]);
+                        }
                     }
                 } catch (\Throwable $e) {
                     Log::error("handleContactActions send QR error: " . $e->getMessage());
                 }
             }
 
-            sleep(2);
-            try {
-                WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
-            } catch (\Throwable $e) {
-                Log::error("handleContactActions congratulation prompt error: " . $e->getMessage());
+            if (!$requiresQr || $qrSent) {
+                if ($requiresQr) {
+                    usleep(300000);
+                }
+                try {
+                    WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
+                } catch (\Throwable $e) {
+                    Log::error("handleContactActions congratulation prompt error: " . $e->getMessage());
+                }
             }
         }
     } 

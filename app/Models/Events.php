@@ -34,10 +34,25 @@ class Events extends Model
     ];
 
     protected $casts = [
-        'send_date' => 'datetime',
+        'send_date' => 'datetime:Y-m-d H:i:s',
         'congratulation_msg' => 'boolean',
         'is_reply_voice' => 'boolean',
     ];
+
+    /**
+     * Normalize incoming send_date to the application timezone (Africa/Cairo).
+     */
+    public function setSendDateAttribute($value)
+    {
+        if (empty($value)) {
+            $this->attributes['send_date'] = null;
+            return;
+        }
+
+        $this->attributes['send_date'] = Carbon::parse($value)
+            ->setTimezone(config('app.timezone'))
+            ->format('Y-m-d H:i:s');
+    }
 
     public function event_users()
     {

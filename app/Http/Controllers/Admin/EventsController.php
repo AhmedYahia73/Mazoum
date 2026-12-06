@@ -1423,7 +1423,7 @@ class EventsController extends Controller
 
     public function support_events(Request $request)
     {
-        return $this->get_events_paginated($request, 'yes', false, true);
+        return $this->get_events_paginated($request, null, false, true);
     }
 
     public function all_current_events(Request $request)
@@ -1461,7 +1461,14 @@ class EventsController extends Controller
         }
 
         // بداية الـ query
-        $query = $onlyTrashed ? Model::onlyTrashed() : Model::where('is_open', $isOpen);
+        if ($onlyTrashed) {
+            $query = Model::onlyTrashed();
+        } else {
+            $query = Model::query();
+            if ($isOpen !== null) {
+                $query->where('is_open', $isOpen);
+            }
+        }
         if ($onlySupport) {
             $query->where('employee_support_id', auth()->id());
         } elseif (auth()->check()) {

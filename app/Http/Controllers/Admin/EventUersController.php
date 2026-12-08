@@ -1349,7 +1349,7 @@ class EventUersController extends Controller
         if($errors > 0) {
             return response()->json([
                 'errors' => 'تم الحفظ بنجاح ولكن فشل حفظ (' . $errors . ') من المستخدمين بسبب تكرار أرقام الجوال.', 
-            ]);
+            ], 400);
 
         }
         return response()->json([

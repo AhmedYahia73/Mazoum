@@ -1316,6 +1316,7 @@ class EventUersController extends Controller
         $event_id = $request->event_id;
 
         $event = Events::where('id', $event_id)->firstOrFail();
+        $errors = 0;
 
         if($request->event_users != null && ! empty($request->event_users)) {
 
@@ -1334,16 +1335,23 @@ class EventUersController extends Controller
                         'status' => 'hold', 
                         'suit_num' => isset($arr['suit_num']) ? $arr['suit_num'] : 0,
                         'user_id' => $event->user_id,
-                    ]);
-
+                    ]); 
                   }
-
+                    else{
+                        $errors++;
+                    }
                 }
             }
 
         }
 
 
+        if($errors > 0) {
+            return response()->json([
+                'errors' => 'تم الحفظ بنجاح ولكن فشل حفظ (' . $errors . ') من المستخدمين بسبب تكرار أرقام الجوال.', 
+            ]);
+
+        }
         return response()->json([
             'success' => 'تم الحفظ بنجاح', 
         ]);

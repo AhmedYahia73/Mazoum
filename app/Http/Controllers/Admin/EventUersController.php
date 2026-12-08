@@ -1362,7 +1362,7 @@ class EventUersController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'event_user_id' => 'required|exists:event_users,id',
-            'status' => 'required|in:hold,attend,read,not-attend,failed,sent,delivered,',
+            'status' => 'required|in:hold,attend,read,not-attend,failed,sent,delivered',
         ]);
 
         if ($validator->fails()) {

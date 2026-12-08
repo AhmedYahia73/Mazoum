@@ -1358,6 +1358,33 @@ class EventUersController extends Controller
 
     }
 
+    public function change_status_event_users(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'event_user_id' => 'required|exists:event_users,id',
+            'status' => 'required|in:hold,attend,read,not-attend,failed,sent,delivered,',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'errors' => $validator->errors(),
+            ], 400);
+        }
+
+        $event_user = Model::withTrashed()->find($request->event_user_id);
+
+        if ($event_user) {
+            $event_user->update(['status' => $request->status]);
+
+            return response()->json([
+                'success' => 'تم تغيير الحالة بنجاح',
+            ]);
+        } else {
+            return response()->json([
+                'errors' => 'المستخدم غير موجود',
+            ], 404);
+        }
+    }
 
     // user_save_event_users
     public function user_save_event_users(Request $request)

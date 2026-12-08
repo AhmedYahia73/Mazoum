@@ -301,6 +301,7 @@ Route::post('delete_events', 'EventsController@delete_events');
 Route::get('save_event_users', function() {
     return redirect('admin');
 });
+Route::put('change_status_event_users', 'EventUersController@change_status_event_users');
 Route::get('event_open_users/{id}', 'EventUersController@event_open_users');
 Route::get('event_open_users/{id}', 'EventUersController@event_open_users');
 Route::post('event_user/sendWedingMsg', 'EventUersController@sendWedingMsg');

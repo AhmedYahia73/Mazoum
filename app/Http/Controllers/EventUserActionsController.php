@@ -135,6 +135,150 @@ class EventUserActionsController extends Controller
 
     }
 
+    public function qr_details($code) {
+
+        $event_user = EventUsers::
+        where('code', $code)
+        ->with("event")
+        ->firstOrFail();
+        $check_receive_apology = EventUserActions::
+        where('action', 'refuse_event')
+        ->where('event_user_id',$event_user->id)->first();
+        $accept_event = EventUserActions::
+        where('event_user_id', $event_user->id)
+        ->where('action','accept_event')
+        ->first();
+        $btns_status = true;
+        $EventVoice = EventVoice::where('event_user_id', $event_user->id)->first();
+
+        if($check_receive_apology && $accept_event &&
+        $check_receive_apology->created_at < $accept_event->created_at ){
+            $qr_row = Qr_Code::
+            where('event_user_id',$event_user->id)
+            ->first();
+            $btns_status = false;
+        }
+        else{ 
+            $qr_row = !$check_receive_apology ? Qr_Code::where('event_user_id',$event_user->id)->first() : null;  
+        }      
+
+                        //   CongratulationMessages::create([
+                        //     'event_id' => $event->id,
+                        //     'message_id' => $request->message_id,
+                        //     'type' => '',
+                        //     'name' => $user->name,
+                        //     'mobile' => $user->mobile,
+                        //     'message' => $request->message
+                        //   ]);
+    
+        // $yes_receive_apology = EventUserActions::
+        // where('event_user_id', $event_user->id)
+        // ->where('action','yes_receive_apology')
+        // ->first();
+        
+        $apologize_messages = EventMessages::
+        whereHas('event', function ($event) {
+            $event->whereIn('is_open', ['yes', 'current']);
+        })
+        ->where("event_user_id", $event_user->id)
+        ->with("reply")
+        ->first();
+        if($check_receive_apology && !$apologize_messages){
+            $apologize_messages = [
+                "created_at" => "2026-03-27T00:03:47.000000Z",
+                "event_id" => 1906,
+                "event_user_id" => 47090,
+                "id" => 1903,
+                "message" => "",
+                "message_id" => null,
+                "mobile" => "966582836463",
+                "name" => "",
+                "reply" => [],
+                'type' => "new",
+                'updated_at => "2025-05-05' 
+            ];
+        }
+        $yes_receive_congratulation = CongratulationMessages::
+        with("reply")
+        ->whereHas('event', function ($event) {
+            $event->whereIn('is_open', ['yes', 'current']);
+        }) 
+        ->where("event_user_id", $event_user->id)
+        ->first();
+        
+
+        $yes_reply_congratulation = CongratulationMessages::
+        where("message_id", $event_user->id)
+        ->first();
+        if($btns_status && $qr_row){
+
+            $url = $qr_row->qr_link;
+
+            $exists = $url ? Http::head($url)->successful() : false;
+
+            if (!$exists) {
+                $image_name = $qr_row->uu_id . '-test-qr.png';
+                $this->update_qr($event_user->event, $qr_row->uu_id, $event_user, $image_name);
+                $qr_row->update([
+                    "qr" => $image_name,
+                ]);
+            }  
+        }    
+ 
+        return response()->json([
+            "event_user" => [
+                "name" => $event_user?->name,
+                "mobile" => $event_user?->mobile,
+                "users_count" => $event_user?->users_count,
+                "scan_count" => $event_user?->scan_count,
+                "accept_count" => $event_user?->accept_count,
+                "suit_num" => $event_user?->suit_num,
+                "scan_count" => $event_user?->scan_count,
+                "event" => [
+                    "title" =>$event_user?->event?->title,
+                    "file" =>$event_user?->event?->file,
+                    "lat" =>$event_user?->event?->lat,
+                    "long" =>$event_user?->event?->long,
+                    "first_name" =>$event_user?->event?->first_name,
+                    "last_name" =>$event_user?->event?->last_name,
+                    "video" =>$event_user?->event?->video,
+                    "pdf" =>$event_user?->event?->pdf,
+                    "send_type" =>$event_user?->event?->send_type,
+                ],
+            ],
+            "qr_link" => $qr_row?->qr_link ,
+            
+            "accept_event" => [
+                "action" => $accept_event?->action,
+                "msg" => $accept_event?->msg,
+                "users_count" => $accept_event?->users_count,
+                "new_users_count" => $accept_event?->new_users_count,
+            ],
+            
+            "yes_receive_congratulation" => [
+                "type" => $yes_receive_congratulation?->type,
+                "name" => $yes_receive_congratulation?->name,
+                "mobile" => $yes_receive_congratulation?->mobile,
+                "message" => $yes_receive_congratulation?->message,
+                "reply" => $yes_receive_congratulation?->reply,
+            ],
+            // "yes_receive_apology" => $yes_receive_apology,
+            "yes_reply_congratulation" => $yes_reply_congratulation?->message,
+            
+            "apologize_messages" => [
+                "type" => $apologize_messages?->type,
+                "name" => $apologize_messages?->name,
+                "mobile" => $apologize_messages?->mobile,
+                "message" => $apologize_messages?->message,
+                "reply" => $apologize_messages?->reply,
+            ],
+            "check_receive_apology" => !empty($check_receive_apology),
+            "show_btns_status" => $btns_status,
+            "event_voice" => $EventVoice?->voice_url,
+        ]);
+
+    }
+
     public function event_voice(Request $request){
         
        $validator = Validator::make($request->all(), [  

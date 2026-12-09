@@ -57,7 +57,7 @@ class Events extends FormRequest
                 "send_date" => "nullable|date",
                 "congratulation_msg" => "sometimes|boolean",
                 "is_reply_voice" => "required|boolean",
-                "employee_support_id" => "required|exists:users,id",
+                "employee_support_id" => "sometimes|exists:users,id",
             ];
         }
 
@@ -97,7 +97,7 @@ class Events extends FormRequest
                 "send_date" => "nullable|date",
                 "congratulation_msg" => "sometimes|boolean",
                 "is_reply_voice" => "required|boolean",
-                "employee_support_id" => "required|exists:users,id",
+                "employee_support_id" => "sometimes|exists:users,id",
             ];
         }
 

@@ -433,6 +433,7 @@ class ApiEventsController extends Controller
                         $q->where("users.id", $user->id);
                     });
             })
+            ->where('is_open', 'yes')
             ->with("scan_employee:id,employee_gender")
             ->get();
 

@@ -20,6 +20,7 @@ use App\Models\Payment;
 use App\Models\Pricing;
 use App\Models\Qr_Code;
 use App\Models\User;
+use App\Services\PricingCurrencyService;
 use App\Traits\imageTrait;
 use Carbon\Carbon;
 use chillerlan\QRCode\QRCode as QRCodeRead;
@@ -72,8 +73,12 @@ class PackageController extends Controller
         }
 
         $locale = $request->locale;
-        $packages = Pricing:: 
-        get();
+        $pricingService = app(PricingCurrencyService::class);
+        $currencyId = $pricingService->getCurrencyIdForUser(auth()->user() ?? $request->user());
+
+        $packages = Pricing::get()->map(function ($package) use ($pricingService, $currencyId) {
+            return $pricingService->formatPricingForUser($package, $currencyId);
+        });
 
         return response()->json([
             "packages" => $packages
@@ -172,17 +177,20 @@ class PackageController extends Controller
             ],400);
         }
         $lang = $request->lang;
+        $pricingService = app(PricingCurrencyService::class);
+        $currencyId = $pricingService->getCurrencyIdForUser(auth()->user());
+
         $negotations = Negotaition::
         where("user_id", auth()->user()->id)
         ->with("package")
         ->orderByDesc("id")
         ->get()
-        ->map(function($item) use($lang){
+        ->map(function($item) use($lang, $pricingService, $currencyId){
             return [
                 "id" => $item->id,
                 "status" => $item->status,
                 "title" => $item?->package?->{$lang . "_title"},
-                "package_price" => $item?->package?->price,
+                "package_price" => $pricingService->getPriceForCurrency($item?->package?->price, $currencyId),
                 "created_at" => $item->created_at,
             ];
         });

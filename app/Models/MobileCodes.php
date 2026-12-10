@@ -12,7 +12,12 @@ class MobileCodes extends Model
     public $timestamp = true;
 
     protected $fillable = [
-        'ar_country_name','en_country_name','country_code','code'
+        'ar_country_name','en_country_name','country_code','code','currency_id'
     ];
+
+    public function currency()
+    {
+        return $this->belongsTo(Currency::class, 'currency_id');
+    }
 
 }

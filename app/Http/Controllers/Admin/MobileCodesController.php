@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use App\Http\Requests\MobileCodes as modelRequest;
 use App\Http\Controllers\Controller;
+use App\Models\Currency;
 use App\Models\MobileCodes as Model;
 use Illuminate\Support\Facades\Validator;
 
@@ -35,9 +36,17 @@ class MobileCodesController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::get();       
+        $Item = Model::with('currency:id,ar_name')->get();       
          return response()->json([
             'Item' =>  $Item, 
+        ]);
+    }
+
+    public function currencies()
+    {
+        $currencies = Currency::select('id', 'ar_name')->get();
+        return response()->json([
+            'currencies' => $currencies,
         ]);
     }
 
@@ -75,7 +84,7 @@ class MobileCodesController extends Controller
      */
     public function show($id)
     {
-        $Item = Model::findOrFail($id);
+        $Item = Model::with('currency:id,ar_name')->findOrFail($id);
         return response()->json([
             'Item' =>  $Item, 
         ]);
@@ -89,7 +98,7 @@ class MobileCodesController extends Controller
      */
     public function edit($id)
     {
-        $Item = Model::findOrFail($id);
+        $Item = Model::with('currency:id,ar_name')->findOrFail($id);
         return response()->json([
             'Item' =>  $Item, 
         ]);
@@ -145,7 +154,7 @@ class MobileCodesController extends Controller
     {
 
         $input = $request->only([
-            'en_country_name','ar_country_name','code','country_code'
+            'en_country_name','ar_country_name','code','country_code','currency_id'
         ]);
  
         return  $input;

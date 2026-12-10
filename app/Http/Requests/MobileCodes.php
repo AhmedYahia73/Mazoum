@@ -29,6 +29,7 @@ class MobileCodes extends FormRequest
                     'ar_country_name' => 'required',
                     'country_code' => 'required',
                     'code' => 'required',
+                    'currency_id' => 'required|exists:currency,id',
                 ];
 
             default:

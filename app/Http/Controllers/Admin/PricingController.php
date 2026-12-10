@@ -37,7 +37,7 @@ class PricingController extends Controller
             $lang = 'ar';app()->setLocale('ar');session()->put('admin_lang','ar');
         }
 
-        $Item = Model::get(['id','en_title','ar_title','users_count','price']);
+        $Item = Model::get(['id','en_title','ar_title','users_count','price','description']);
         $currencies = Currency::select("id", "en_name", "ar_name")
         ->get();
         return response()->json([
@@ -146,63 +146,34 @@ class PricingController extends Controller
     }
 
 
-    private function gteInput($request,$modelClass) {
-
+    private function gteInput($request, $modelClass)
+    {
         $input = $request->only([
-            'en_title', 'ar_title', 'users_count','price'
+            'en_title',
+            'ar_title',
+            'description',
         ]);
-      
-      	if(isset($request->send_invitation) && $request->send_invitation == 'yes') {
-        	$input['send_invitation'] = 'yes';
-        } else {
-        	$input['send_invitation'] = 'no';
-        }
-      
-      	if(isset($request->confirm_attendance) && $request->confirm_attendance == 'yes') {
-        	$input['confirm_attendance'] = 'yes';
-        } else {
-        	$input['confirm_attendance'] = 'no';
-        }
-      
-      	if(isset($request->confirm_apology) && $request->confirm_apology == 'yes') {
-        	$input['confirm_apology'] = 'yes';
-        } else {
-        	$input['confirm_apology'] = 'no';
-        }
-      
-      	if(isset($request->reminder_before_invitation) && $request->reminder_before_invitation == 'yes') {
-        	$input['reminder_before_invitation'] = 'yes';
-        } else {
-        	$input['reminder_before_invitation'] = 'no';
-        }
-      
-      	if(isset($request->party_employee) && $request->party_employee == 'yes') {
-        	$input['party_employee'] = 'yes';
-        } else {
-        	$input['party_employee'] = 'no';
-        }
-      
-      	if(isset($request->attendance_report_after_invitation) && $request->attendance_report_after_invitation == 'yes') {
-        	$input['attendance_report_after_invitation'] = 'yes';
-        } else {
-        	$input['attendance_report_after_invitation'] = 'no';
-        }
-      
-      	if(isset($request->send_congratulations_after_invitation) && $request->send_congratulations_after_invitation == 'yes') {
-        	$input['send_congratulations_after_invitation'] = 'yes';
-        } else {
-        	$input['send_congratulations_after_invitation'] = 'no';
-        }
-      
-      
-      	if(isset($request->congratulations_messages) && $request->congratulations_messages == 'yes') {
-        	$input['congratulations_messages'] = 'yes';
-        } else {
-        	$input['congratulations_messages'] = 'no';
+
+        $input['users_count'] = (int) $request->users_count;
+
+        $prices = [];
+        foreach ($request->price as $item) {
+            $priceValue = round((float) $item['price'], 2);
+            $discountValue = isset($item['discount']) && $item['discount'] !== null && $item['discount'] !== ''
+                ? round((float) $item['discount'], 2)
+                : 0.0;
+
+            $prices[] = [
+                'currency_id' => (int) $item['currency_id'],
+                'price'       => $priceValue,
+                'discount'    => $discountValue,
+                'final_price' => round($priceValue - $discountValue, 2),
+            ];
         }
 
+        $input['price'] = $prices;
 
-        return  $input;
+        return $input;
     }
 
 

@@ -493,6 +493,7 @@ Route::post('delete_selected_users', 'UsersController@delete_selected_users');
 
 
 // mobile_codes
+Route::get('mobile_codes/currencies', 'MobileCodesController@currencies');
 Route::resource('mobile_codes','MobileCodesController',['names' => 'admin.mobile_codes']);
 Route::get('mobile_codes/destroy/{id}', 'MobileCodesController@destroy');
 Route::post('mobile_codes/multi_delete', 'MobileCodesController@multi_delete');

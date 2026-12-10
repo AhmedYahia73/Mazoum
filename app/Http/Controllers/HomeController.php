@@ -20,6 +20,7 @@ use App\Models\Qr_Code;
 use App\Models\Setting;
 use App\Models\WattsChat as WattsChatModel;
 use App\Models\WebDesgins;
+use App\Services\PricingCurrencyService;
 use App\Services\WhatsApp\WhatsAppFreeMessageService;
 use Carbon\Carbon;
 use DateTime;
@@ -38,6 +39,13 @@ class HomeController extends Controller
 
     public function index(){ 
         $Pricing = Pricing::get();
+        if (auth()->check()) {
+            $pricingService = app(PricingCurrencyService::class);
+            $currencyId = $pricingService->getCurrencyIdForUser(auth()->user());
+            $Pricing = $Pricing->map(function ($package) use ($pricingService, $currencyId) {
+                return $pricingService->formatPricingForUser($package, $currencyId);
+            });
+        }
         $Desgins = WebDesgins::get();
         $desgns_2 = Desgins::get();
         return response()->json([

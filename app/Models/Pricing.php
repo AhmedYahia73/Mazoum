@@ -12,9 +12,17 @@ class Pricing extends Model
     public $timestamp = true;
 
     protected $fillable = [
-        'en_title', 'ar_title', 'send_invitation', 'confirm_attendance', 'confirm_apology',
-        'reminder_before_invitation', 'party_employee', 'attendance_report_after_invitation',
-        'send_congratulations_after_invitation','users_count','price','congratulations_messages'
+        'en_title',
+        'ar_title',
+        'users_count',
+        'price',
+        'description',
+    ];
+
+    protected $casts = [
+        'users_count' => 'integer',
+        'price' => 'array',
+        'description' => 'array',
     ];
 
 }

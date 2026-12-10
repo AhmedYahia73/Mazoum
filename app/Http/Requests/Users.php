@@ -34,6 +34,8 @@ class Users extends FormRequest
                     'mobile'      => 'required|numeric|unique:users',
                     'mobile_code' => 'required',
                     'password'    => 'required|min:6',
+                    'wallet'      => 'nullable|numeric|min:0',
+                    'points'      => 'nullable|integer|min:0',
                 ];
 
             case 'PUT':
@@ -42,6 +44,8 @@ class Users extends FormRequest
                     'name'        => 'required',
                     'mobile'      => "required|numeric|unique:users,mobile,$id",
                     'mobile_code' => 'required',
+                    'wallet'      => 'nullable|numeric|min:0',
+                    'points'      => 'nullable|integer|min:0',
                 ];
 
             default:
@@ -72,6 +76,12 @@ class Users extends FormRequest
 
                 'password.required'     => 'كلمة المرور مطلوبة',
                 'password.min'          => 'كلمة المرور يجب أن تكون 6 أحرف على الأقل',
+
+                'wallet.numeric'        => 'المحفظة يجب أن تكون رقماً',
+                'wallet.min'            => 'المحفظة يجب أن تكون 0 أو أكثر',
+
+                'points.integer'        => 'النقاط يجب أن تكون رقماً صحيحاً',
+                'points.min'            => 'النقاط يجب أن تكون 0 أو أكثر',
             ];
         }
 
@@ -91,6 +101,12 @@ class Users extends FormRequest
 
             'password.required'    => 'password is required',
             'password.min'         => 'min password is 6 characters',
+
+            'wallet.numeric'       => 'wallet must be numeric',
+            'wallet.min'           => 'wallet must be at least 0',
+
+            'points.integer'       => 'points must be an integer',
+            'points.min'           => 'points must be at least 0',
         ];
     }
 

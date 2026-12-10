@@ -24,7 +24,17 @@ class User extends Authenticatable
         "payment_type","employee_gender","is_paid","subscription_price",
         "user_id", "custom_invetaion", "send_custom_invetaion", "custom_event_id",
         "salary", "appointment_from", "appointment_to", "holiday", "event_user_id",
-        "event_id", "negotation_status",
+        "event_id", "negotation_status", "wallet", "points",
+    ];
+
+    protected $attributes = [
+        'wallet' => 0,
+        'points' => 0,
+    ];
+
+    protected $casts = [
+        'wallet' => 'float',
+        'points' => 'integer',
     ];
 
   	protected $hidden = [

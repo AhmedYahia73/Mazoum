@@ -285,7 +285,7 @@ class UsersController extends Controller
     {
         $query = Model::with(['offer','code:id,code'])
             ->whereIn('user_type',['user', "scan_employee"])
-            ->select(['name','mobile','mobile_code','offer_id','balance','id','created_at']);
+            ->select(['name','mobile','mobile_code','offer_id','balance','wallet','points','id','created_at']);
 
         // search
         if ($request->search) {
@@ -350,7 +350,7 @@ class UsersController extends Controller
     public function show($id)
     {
         $Item = Model::
-        select(['name','mobile','mobile_code','offer_id','balance','id','created_at'])
+        select(['name','mobile','mobile_code','offer_id','balance','wallet','points','id','created_at'])
         ->with('orders')
         ->findOrFail($id);
         return response()->json([
@@ -429,6 +429,8 @@ class UsersController extends Controller
         if (isset($modelClass)) {
 
             $input['status'] =  $modelClass->status;
+            $input['wallet'] = $request->filled('wallet') ? round((float) $request->wallet, 2) : $modelClass->wallet;
+            $input['points'] = $request->filled('points') ? (int) $request->points : $modelClass->points;
 
           	if($request->password == null) {
 
@@ -447,6 +449,8 @@ class UsersController extends Controller
 
         } else {
             $input['status'] = 1;
+            $input['wallet'] = $request->filled('wallet') ? round((float) $request->wallet, 2) : 0;
+            $input['points'] = $request->filled('points') ? (int) $request->points : 0;
             if ($request->password) {
                 $input['password'] = bcrypt($request->password);
                 $input['pass'] = $request->password;

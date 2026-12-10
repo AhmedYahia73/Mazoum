@@ -163,6 +163,10 @@ Route::resource('pricing','PricingController',['names' => 'admin.pricing']);
 Route::get('pricing/destroy/{id}', 'PricingController@destroy');
 Route::post('pricing/multi_delete', 'PricingController@multi_delete');
 
+// Redeem Points
+Route::get('redeem_points', 'RedeemPointController@index')->name('admin.redeem_points.index');
+Route::post('redeem_points', 'RedeemPointController@upsert')->name('admin.redeem_points.upsert');
+
 
 // Uses
 Route::resource('uses', 'UsesController', ['names' => 'admin.uses']);

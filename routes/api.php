@@ -154,6 +154,12 @@ Route::group(['middleware' => ['IsUser'], 'prefix' => 'user'], function () {
         Route::put('/update/{id}', 'update');    
         Route::post('/add', 'create');    
     });
+
+    Route::controller('Api\WalletPointController')
+    ->prefix('wallet_points')->group(function () {
+        Route::get('/', 'index');
+        Route::post('/redeem', 'redeem');
+    });
 });
 
 // webhook 

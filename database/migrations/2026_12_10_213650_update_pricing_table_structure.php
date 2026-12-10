@@ -58,13 +58,13 @@ class UpdatePricingTableStructure extends Migration
             }
         });
 
-        Schema::table('pricing', function (Blueprint $table) {
-            $table->integer('users_count')->change();
-            $table->json('price')->change();
-            if (!Schema::hasColumn('pricing', 'description')) {
+        DB::statement('ALTER TABLE `pricing` MODIFY `users_count` INT NOT NULL, MODIFY `price` JSON NOT NULL');
+
+        if (!Schema::hasColumn('pricing', 'description')) {
+            Schema::table('pricing', function (Blueprint $table) {
                 $table->json('description')->nullable()->after('price');
-            }
-        });
+            });
+        }
     }
 
     /**
@@ -74,12 +74,12 @@ class UpdatePricingTableStructure extends Migration
      */
     public function down()
     {
-        Schema::table('pricing', function (Blueprint $table) {
-            if (Schema::hasColumn('pricing', 'description')) {
+        if (Schema::hasColumn('pricing', 'description')) {
+            Schema::table('pricing', function (Blueprint $table) {
                 $table->dropColumn('description');
-            }
-            $table->string('price')->nullable()->change();
-            $table->string('users_count')->nullable()->change();
-        });
+            });
+        }
+
+        DB::statement('ALTER TABLE `pricing` MODIFY `users_count` VARCHAR(255) NULL, MODIFY `price` VARCHAR(255) NULL');
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Events;
 use App\Models\EventUsers;
 use App\Models\NewSetting;
 use App\Models\Setting;
+use App\Services\WhatsApp\SimpleTemplateService;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\JsonResponse;
@@ -761,6 +762,51 @@ class ExtraTemplateController extends Controller
             ],
             'results' => $results,
         ], $allSucceeded ? 200 : ($successCount > 0 ? 207 : 400));
+    }
+
+    /**
+     * إرسال قالب تأكيد الحضور بدون متغيرات أو أزرار لمصفوفة من المدعوين
+     * Template: attendance_confirmation_message
+     */
+    public function attendance_confirmation_message(Request $request, SimpleTemplateService $simpleTemplateService): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'event_users' => 'required|array|min:1',
+            'event_users.*' => 'required|exists:event_users,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => 'error',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $summary = $simpleTemplateService->sendToEventUsers(
+            $request->input('event_users'),
+            'attendance_confirmation_message',
+            $request->input('language', $request->input('lang', 'ar')),
+            $request->input('phone_numer_id'),
+            $request->input('token')
+        );
+
+        $allSucceeded = ($summary['failed'] === 0);
+        $statusCode = $allSucceeded ? 200 : ($summary['success'] > 0 ? 207 : 400);
+
+        return response()->json([
+            'status' => $allSucceeded ? 'success' : ($summary['success'] > 0 ? 'partial_success' : 'error'),
+            'message' => $allSucceeded
+                ? 'Template sent successfully to all event users'
+                : ($summary['success'] > 0 ? 'Template sent partially' : 'Failed to send template'),
+            'template' => $summary['template'],
+            'language' => $summary['language'],
+            'summary' => [
+                'total' => $summary['total'],
+                'success' => $summary['success'],
+                'failed' => $summary['failed'],
+            ],
+            'results' => $summary['results'],
+        ], $statusCode);
     }
 }
 

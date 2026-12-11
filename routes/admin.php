@@ -662,7 +662,9 @@ Route::group(['prefix' => 'extra-templates'], function () {
     Route::match(['get', 'post'], 'reply_apologize', 'ExtraTemplateController@wedding_data_v3_ar');
     Route::match(['get', 'post'], 'thanks_msg', 'ExtraTemplateController@wedding_data_v11_ar');
     Route::match(['get', 'post'], 'send_flow', 'ExtraTemplateController@send_flow');
+    Route::post('attendance_confirmation_message', 'ExtraTemplateController@attendance_confirmation_message');
 });
+Route::post('attendance-confirmation-message', 'ExtraTemplateController@attendance_confirmation_message');
 
 // WhatsApp Link Invitation Templates (invitation_link, video_link_invitation, link_invitation_pdf)
 Route::match(['get', 'post'], 'send-link-invitation', [\App\Http\Controllers\Api\WhatsAppLinkInvitationController::class, 'send']);

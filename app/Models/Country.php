@@ -12,6 +12,7 @@ class Country extends Model
     protected $fillable = [
         'name',
         'status',
+        'time_zone',
     ];
 
     public function events()

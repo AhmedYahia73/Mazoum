@@ -418,5 +418,6 @@ Route::match(['get', 'post'], 'wedding_data_v11_ar_', 'Admin\ExtraTemplateContro
 Route::match(['get', 'post'], 'send_flow', 'Admin\ExtraTemplateController@send_flow');
 Route::match(['get', 'post'], 'test_interactive_template', 'Admin\ExtraTemplateController@test_interactive_template');
 
+Route::get('time_zones', 'Admin\CountryController@time_zones');
 Route::post('send-custom-media-message', [EventUersController::class, 'send_custom_media_message']);
 Route::post('send-media-message', [EventUersController::class, 'send_custom_media_message']);

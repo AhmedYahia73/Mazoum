@@ -25,16 +25,18 @@ class CountryController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'name'   => 'required|string|max:255|unique:countries,name',
-            'status' => 'required|boolean',
+            'name'      => 'required|string|max:255|unique:countries,name',
+            'status'    => 'required|boolean',
+            'time_zone' => 'required|string|timezone',
         ]);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
         }
 
         $item = Model::create([
-            'name'   => $request->name,
-            'status' => $request->status,
+            'name'      => $request->name,
+            'status'    => $request->status,
+            'time_zone' => $request->time_zone,
         ]);
 
         return response()->json(['success' => 'You add data success', 'item' => $item]);
@@ -49,8 +51,9 @@ class CountryController extends Controller
     public function update(Request $request, $id)
     {
         $validator = Validator::make($request->all(), [
-            'name'   => 'required|string|max:255|unique:countries,name,' . $id,
-            'status' => 'required|boolean',
+            'name'      => 'required|string|max:255|unique:countries,name,' . $id,
+            'status'    => 'required|boolean',
+            'time_zone' => 'required|string|timezone',
         ]);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
@@ -58,11 +61,19 @@ class CountryController extends Controller
 
         $item = Model::findOrFail($id);
         $item->update([
-            'name'   => $request->name,
-            'status' => $request->status,
+            'name'      => $request->name,
+            'status'    => $request->status,
+            'time_zone' => $request->time_zone,
         ]);
 
         return response()->json(['success' => 'You update data success', 'item' => $item]);
+    }
+
+    public function time_zones()
+    {
+        return response()->json([
+            'time_zones' => timezone_identifiers_list(),
+        ]);
     }
 
     public function destroy($id)

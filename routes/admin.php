@@ -121,6 +121,7 @@ Route::get('currency/destroy/{id}', 'CurrencyController@destroy');
 Route::post('currency/multi_delete', 'CurrencyController@multi_delete');
 
 // Country
+Route::get('country/time_zones', 'CountryController@time_zones');
 Route::resource('country', 'CountryController', ['names' => 'admin.country']);
 Route::get('country/destroy/{id}', 'CountryController@destroy');
 Route::post('country/multi_delete', 'CountryController@multi_delete');

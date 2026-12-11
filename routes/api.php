@@ -160,6 +160,14 @@ Route::group(['middleware' => ['IsUser'], 'prefix' => 'user'], function () {
         Route::get('/', 'index');
         Route::post('/redeem', 'redeem');
     });
+
+    Route::controller('Api\WalletChargeController')
+    ->prefix('wallet_charges')->group(function () {
+        Route::get('/payment_methods', 'paymentMethods');
+        Route::post('/', 'store');
+        Route::get('/pending', 'pending');
+        Route::get('/history', 'history');
+    });
 });
 
 // webhook 

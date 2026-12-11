@@ -26,6 +26,7 @@ use Carbon\Carbon;
 use chillerlan\QRCode\QRCode as QRCodeRead;
 use chillerlan\QRCode\QROptions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Intervention\Image\ImageManagerStatic as Image;
@@ -62,6 +63,7 @@ class PackageController extends Controller
             $this->token = null;
         }
     }
+    
     public function view(Request $request){
         $validator = Validator::make($request->all(), [
           'locale' => 'required|in:en,ar'
@@ -266,19 +268,71 @@ class PackageController extends Controller
     }
 
     public function payment(Request $request){
-        $validator = Validator::make($request->all(), [
-          'order_id' => 'required|exists:orders,id',
-          "receipt" => 'required',
-        ]); 
+        $isWallet = $request->boolean('is_wallet');
+
+        $rules = [
+            'order_id' => 'required|exists:orders,id',
+            'is_wallet' => 'required|boolean',
+        ];
+        if (!$isWallet) {
+            $rules['receipt'] = 'required';
+        }
+
+        $validator = Validator::make($request->all(), $rules);
         if ($validator->fails()) { // if Validate Make Error Return Message Error
             return response()->json([
                 'errors' => $validator->errors(),
-            ],400);
+            ], 400);
         }
+
+        $order = Orders::findOrFail($request->order_id);
+
+        if ($isWallet) {
+            $errorResponse = DB::transaction(function () use ($request, $order) {
+                $user = User::where('id', $request->user()->id)->lockForUpdate()->firstOrFail();
+
+                if ((float) $user->wallet < (float) $order->total) {
+                    return response()->json([
+                        'errors' => 'Wallet balance is insufficient',
+                    ], 400);
+                }
+
+                $order->update([
+                    'is_paid' => 'paid',
+                ]);
+
+                $user->update([
+                    'wallet' => round((float) $user->wallet - (float) $order->total, 2),
+                    'start_subscription_date' => $order->start_subscription_date,
+                    'duration_type' => $order->duration_type,
+                    'duration' => $order->duration,
+                    'payment_type' => $order->payment_type,
+                    'employee_gender' => $order->employee_gender,
+                    'is_paid' => 'paid',
+                ]);
+
+                Payment::create([
+                    'user_id' => $user->id,
+                    'currency_id' => $order->currency_id,
+                    'price' => $order->total,
+                    'order_id' => $order->id,
+                    'receipt' => null,
+                    'status' => 'approve',
+                ]);
+
+                return null;
+            });
+
+            if ($errorResponse !== null) {
+                return $errorResponse;
+            }
+
+            return response()->json([
+                'success' => 'You pay success',
+            ]);
+        }
+
         $receipt = $this->upload($request, "receipt", "payments");
-        $order = Orders::
-        where("id", $request->order_id)
-        ->first();
         Payment::create([
             "user_id" => $request->user()->id, 
             "currency_id" => $order->currency_id, 

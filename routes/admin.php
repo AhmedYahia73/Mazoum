@@ -167,6 +167,13 @@ Route::post('pricing/multi_delete', 'PricingController@multi_delete');
 Route::get('redeem_points', 'RedeemPointController@index')->name('admin.redeem_points.index');
 Route::post('redeem_points', 'RedeemPointController@upsert')->name('admin.redeem_points.upsert');
 
+// Wallet Charges
+Route::get('wallet_charges/pending', 'WalletChargeController@pending')->name('admin.wallet_charges.pending');
+Route::get('wallet_charges/history', 'WalletChargeController@history')->name('admin.wallet_charges.history');
+Route::put('wallet_charges/status/{id}', 'WalletChargeController@changeStatus')->name('admin.wallet_charges.status');
+Route::put('wallet_charges/{id}', 'WalletChargeController@update')->name('admin.wallet_charges.update');
+Route::delete('wallet_charges/{id}', 'WalletChargeController@destroy')->name('admin.wallet_charges.destroy');
+
 
 // Uses
 Route::resource('uses', 'UsesController', ['names' => 'admin.uses']);

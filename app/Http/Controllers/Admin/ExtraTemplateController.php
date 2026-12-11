@@ -773,7 +773,7 @@ class ExtraTemplateController extends Controller
         $validator = Validator::make($request->all(), [
             'event_users' => 'required|array|min:1',
             'event_users.*' => 'required|exists:event_users,id',
-            'phone_number_id' => 'required|string',
+            'new_setting_id' => 'required|exists:new_settings,id',
         ]);
 
         if ($validator->fails()) {
@@ -783,13 +783,21 @@ class ExtraTemplateController extends Controller
             ], 422);
         }
 
-        $phoneNumberId = $request->input('phone_number_id') ?? $request->input('phone_numer_id');
+        $newSetting = NewSetting::find($request->input('new_setting_id'));
+        $phoneNumberId = $newSetting?->phone_numer_id;
+
+        if (empty($phoneNumberId)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'phone_numer_id is missing in the selected new_setting record.',
+            ], 422);
+        }
 
         $summary = $simpleTemplateService->sendToEventUsers(
             $request->input('event_users'),
             'attendance_confirmation_message',
             $request->input('language', $request->input('lang', 'ar')),
-            $phoneNumberId ? (string) $phoneNumberId : null,
+            (string) $phoneNumberId,
             $request->input('token')
         );
 

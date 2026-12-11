@@ -773,6 +773,7 @@ class ExtraTemplateController extends Controller
         $validator = Validator::make($request->all(), [
             'event_users' => 'required|array|min:1',
             'event_users.*' => 'required|exists:event_users,id',
+            'phone_number_id' => 'required|string',
         ]);
 
         if ($validator->fails()) {
@@ -782,11 +783,13 @@ class ExtraTemplateController extends Controller
             ], 422);
         }
 
+        $phoneNumberId = $request->input('phone_number_id') ?? $request->input('phone_numer_id');
+
         $summary = $simpleTemplateService->sendToEventUsers(
             $request->input('event_users'),
             'attendance_confirmation_message',
             $request->input('language', $request->input('lang', 'ar')),
-            $request->input('phone_numer_id'),
+            $phoneNumberId ? (string) $phoneNumberId : null,
             $request->input('token')
         );
 

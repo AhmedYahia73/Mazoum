@@ -219,7 +219,11 @@ class SimpleTemplateService
         }
 
         if (empty($token) && $generalSetting) {
-            $token = $generalSetting->access_token ?: $generalSetting->sa_access_token;
+            if ($phoneNumberId && $generalSetting->sa_phone_numer_id && $phoneNumberId == $generalSetting->sa_phone_numer_id) {
+                $token = $generalSetting->sa_access_token ?: $generalSetting->access_token;
+            } else {
+                $token = $generalSetting->access_token ?: $generalSetting->sa_access_token;
+            }
         }
 
         return [

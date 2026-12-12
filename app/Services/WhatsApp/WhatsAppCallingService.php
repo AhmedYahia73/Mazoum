@@ -16,14 +16,19 @@ class WhatsAppCallingService
     public static function resolveAccessToken(NewSetting $setting): ?string
     {
         $global = Setting::first();
-        $countryCode = strtolower((string) ($setting->country?->code ?? ''));
-
         if ($global) {
-            if ($countryCode === 'sa' && !empty($global->sa_access_token)) {
+            $isSaudi = ($global->sa_phone_numer_id && $setting->phone_numer_id == $global->sa_phone_numer_id)
+                || ($setting->country && $setting->country->time_zone === 'Asia/Riyadh')
+                || ((int) $setting->country_id === 2);
+
+            if ($isSaudi && !empty($global->sa_access_token)) {
                 return $global->sa_access_token;
             }
             if (!empty($global->access_token)) {
                 return $global->access_token;
+            }
+            if (!empty($global->sa_access_token)) {
+                return $global->sa_access_token;
             }
         }
 

@@ -12,6 +12,7 @@ use Login\LoginController;
 // webhook
 Route::get('webhook', 'HomeController@webhook_v1');
 Route::post('webhook', 'HomeController@new_webhook_post');
+Route::post('wa-web/webhook', 'Api\WaWebWebhookController@handle');
 
 /*
 Route::get('webhook', 'WhatsAppWebhookController@handle');

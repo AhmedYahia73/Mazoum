@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\WaWebSession;
+use App\Services\WhatsApp\WaWebService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+
+class AdminWaWebController extends Controller
+{
+    public function sessions()
+    {
+        $sessions = WaWebSession::orderByDesc('updated_at')->get();
+        return response()->json(['status' => true, 'data' => $sessions]);
+    }
+
+    public function start(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'session_key' => 'required|alpha_dash|max:100',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        $result = WaWebService::startSession($request->session_key, auth()->id());
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
+    }
+
+    public function status($sessionKey)
+    {
+        $result = WaWebService::getStatus($sessionKey);
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
+    }
+
+    public function logout($sessionKey)
+    {
+        $result = WaWebService::logout($sessionKey);
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
+    }
+
+    public function chats($sessionKey)
+    {
+        $result = WaWebService::getChats($sessionKey);
+        return response()->json($result, 200);
+    }
+
+    public function messages(Request $request, $sessionKey, $jid)
+    {
+        $limit = (int) $request->query('limit', 50);
+        $result = WaWebService::getMessages($sessionKey, $jid, $limit);
+        return response()->json($result, 200);
+    }
+
+    public function send(Request $request, $sessionKey)
+    {
+        $validator = Validator::make($request->all(), [
+            'to' => 'required|string',
+            'type' => 'sometimes|in:text,image,video,document',
+            'text' => 'required_if:type,text|nullable|string',
+            'media_url' => 'required_if:type,image,video,document|nullable|url',
+            'caption' => 'nullable|string',
+            'file_name' => 'nullable|string',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        $result = WaWebService::sendMessage($sessionKey, [
+            'to' => $request->to,
+            'type' => $request->input('type', 'text'),
+            'text' => $request->input('text', ''),
+            'mediaUrl' => $request->input('media_url', ''),
+            'caption' => $request->input('caption', ''),
+            'fileName' => $request->input('file_name', ''),
+        ]);
+
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));
+    }
+
+    public function rejectCall(Request $request, $sessionKey)
+    {
+        $validator = Validator::make($request->all(), [
+            'call_id' => 'required|string',
+            'call_from' => 'required|string',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        $result = WaWebService::rejectCall($sessionKey, $request->call_id, $request->call_from);
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));
+    }
+}

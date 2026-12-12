@@ -39,4 +39,9 @@ return [
         'credentials' => env('FIREBASE_CREDENTIALS'),
     ],
 
+    'wa_web' => [
+        'url' => env('WA_WEB_SERVICE_URL', 'http://127.0.0.1:3001'),
+        'secret' => env('WA_WEB_SERVICE_SECRET', ''),
+    ],
+
 ];

@@ -22,6 +22,17 @@ Route::prefix('whatsapp_call')->group(function () {
     Route::post('action', 'AdminWhatsAppCallController@action');
 });
 
+Route::prefix('wa_web')->group(function () {
+    Route::get('sessions', 'AdminWaWebController@sessions');
+    Route::post('sessions/start', 'AdminWaWebController@start');
+    Route::get('sessions/{sessionKey}/status', 'AdminWaWebController@status');
+    Route::post('sessions/{sessionKey}/logout', 'AdminWaWebController@logout');
+    Route::get('sessions/{sessionKey}/chats', 'AdminWaWebController@chats');
+    Route::get('sessions/{sessionKey}/chats/{jid}/messages', 'AdminWaWebController@messages');
+    Route::post('sessions/{sessionKey}/messages/send', 'AdminWaWebController@send');
+    Route::post('sessions/{sessionKey}/calls/reject', 'AdminWaWebController@rejectCall');
+});
+
 // UserChat Admin & Employee Routes
 Route::get('user_chat/conversations', 'UserChatController@admin_conversations');
 Route::get('user_chat/messages/{user_id}', 'UserChatController@admin_messages');

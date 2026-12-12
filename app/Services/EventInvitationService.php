@@ -173,8 +173,15 @@ class EventInvitationService
         $phone_numer_id = self::getPhoneId($targetPhoneSettingId, $whatsSetting['phone_numer_id'] ?? null);
         $phone_number   = self::getPhoneNumber($targetPhoneSettingId);
 
+        $userSettingUpdate = [];
         if (!empty($phone_number)) {
-            $userEvent->update(['phone_number' => $phone_number]);
+            $userSettingUpdate['phone_number'] = $phone_number;
+        }
+        if (!empty($targetPhoneSettingId)) {
+            $userSettingUpdate['new_seeting_id'] = $targetPhoneSettingId;
+        }
+        if (!empty($userSettingUpdate)) {
+            $userEvent->update($userSettingUpdate);
         }
 
         // Parameters
@@ -297,12 +304,13 @@ class EventInvitationService
             }
 
             $userEvent->update([
-                'is_sent'      => 'yes',
-                'sent_from'    => $sentFrom,
-                'status'       => 'sent',
-                'message_id'   => $messageId,
-                'send_type'    => 'meta',
-                'phone_number' => $phone_number,
+                'is_sent'        => 'yes',
+                'sent_from'      => $sentFrom,
+                'status'         => 'sent',
+                'message_id'     => $messageId,
+                'send_type'      => 'meta',
+                'phone_number'   => $phone_number,
+                'new_seeting_id' => $targetPhoneSettingId,
             ]);
 
             return [

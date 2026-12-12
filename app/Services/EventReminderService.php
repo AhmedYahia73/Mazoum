@@ -151,6 +151,9 @@ class EventReminderService
 
             $to       = str_replace('+', '', trim($mobile));
             $sendType = ($templateName === 'reminder' || $eventUser->send_type === 'meta') ? 'old_send' : 'new_send';
+            $userPhoneNumberId = !empty($eventUser->new_seeting_id)
+                ? self::getPhoneId($eventUser->new_seeting_id, $phone_numer_id)
+                : $phone_numer_id;
 
             if ($sendType === 'old_send') {
                 $sent = self::sendViaMeta(
@@ -162,7 +165,7 @@ class EventReminderService
                     $url_image,
                     $formattedTime,
                     $dateWithDay,
-                    $phone_numer_id,
+                    $userPhoneNumberId,
                     $token,
                     $url_button,
                     $emit

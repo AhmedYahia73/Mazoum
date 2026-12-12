@@ -111,7 +111,8 @@ class RemindEventUserJob implements ShouldQueue
             $language = 'ar';
 
             $token = get_whats_setting($event)['token'];
-            $phone_numer_id = $this->getPhoneId($this->phoneSettingId);
+            $targetSettingId = !empty($eventUser->new_seeting_id) ? $eventUser->new_seeting_id : $this->phoneSettingId;
+            $phone_numer_id = $this->getPhoneId($targetSettingId);
 
             $param_1 = $this->message;
             $param_2 = $formattedTime;

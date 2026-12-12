@@ -19,8 +19,13 @@ class EventUsers extends Model
         'is_sent', 'is_delivered', 'qr_sent', 'is_accepted', 'is_refused' , 'log' , 'sent_from' , 'is_read',
         'error_title', 'error','confirmed_at','is_open','is_new_sent','scan_count',
         'is_send_congratulation','code', "send_type", "accept_count", "remember", "remeber_at",
-        "send_time", "accept_time", "user_id", "phone_number", "suit_num"
+        "send_time", "accept_time", "user_id", "phone_number", "new_seeting_id", "suit_num"
     ];
+
+    public function new_setting()
+    {
+        return $this->belongsTo('App\Models\NewSetting', 'new_seeting_id');
+    }
 
     public function enter()
     {

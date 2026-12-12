@@ -1,3 +1,7 @@
+if (!globalThis.crypto) {
+    globalThis.crypto = require('crypto').webcrypto;
+}
+
 const http = require('http');
 const express = require('express');
 const cors = require('cors');

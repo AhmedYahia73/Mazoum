@@ -2,6 +2,7 @@
 namespace App\Http\Controllers\Api\CustomEvent;
 
 use App\Http\Controllers\Controller;
+use App\Models\Currency;
 use App\Models\CustomChat;
 use App\Models\CustomEvent as Model;
 use App\Models\CustomEventFamily;
@@ -77,9 +78,14 @@ class PackageController extends Controller
         $locale = $request->locale;
         $pricingService = app(PricingCurrencyService::class);
         $currencyId = $pricingService->getCurrencyIdForUser(auth()->user() ?? $request->user());
+        $currency = $currencyId ? Currency::find($currencyId) : null;
+        $currencyName = $currency ? ($locale === 'ar' ? $currency->ar_name : $currency->en_name) : null;
 
-        $packages = Pricing::get()->map(function ($package) use ($pricingService, $currencyId) {
-            return $pricingService->formatPricingForUser($package, $currencyId);
+        $packages = Pricing::get()->map(function ($package) use ($pricingService, $currencyId, $currencyName) {
+            $formatted = $pricingService->formatPricingForUser($package, $currencyId);
+            $formatted['currency_name'] = $currencyName;
+
+            return $formatted;
         });
 
         return response()->json([

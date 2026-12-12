@@ -142,8 +142,10 @@ class EventInvitationService
             ]);
         }
 
-        // Determine template and media according to send_type
-        $sendType = $type ?: ($event->send_type ?: 'image');
+        // Determine template and media according to template_type -> request type -> send_type
+        $sendType = !empty($event->template_type)
+            ? $event->template_type
+            : (!empty($type) ? $type : ($event->send_type ?: 'image'));
         $language = 'ar';
 
         if ($sendType === 'video') {
@@ -158,6 +160,10 @@ class EventInvitationService
             $template_name = 'wedding_data_v25';
             $image_path    = $event->file;
             $header_type   = 'image';
+        }
+
+        if (!empty(trim((string) $event->template_name))) {
+            $template_name = trim((string) $event->template_name);
         }
 
         $whatsSetting = get_whats_setting($event);

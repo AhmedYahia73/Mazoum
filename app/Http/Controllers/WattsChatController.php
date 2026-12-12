@@ -37,8 +37,11 @@ class WattsChatController extends Controller
 
         info('WattsChat webhook received', $data);
 
-        // statuses (sent/delivered/read) — نتجاهلها
+        // statuses (sent/delivered/read/failed) — مزامنة الحالة مع MetaChatSyncService
         if (isset($data['entry'][0]['changes'][0]['value']['statuses'])) {
+            \App\Services\WhatsApp\MetaChatSyncService::syncStatusesFromWebhook(
+                $data['entry'][0]['changes'][0]['value']
+            );
             return response()->json(['status' => 'ok'], 200);
         }
 
@@ -73,11 +76,15 @@ class WattsChatController extends Controller
             $senderName = $value['contacts'][0]['profile']['name'] ?? null;
 
             $message = WattsChat::create([
-                'phone'        => $customerPhone,
-                'name'         => $senderName,
-                'message'      => $messageText,
-                'is_sent_by_me'=> false,
-                'message_id'   => $messageId,
+                'phone'          => $customerPhone,
+                'name'           => $senderName,
+                'message'        => $messageText,
+                'is_sent_by_me'  => false,
+                'status'         => 'received',
+                'message_type'   => $type,
+                'message_id'     => $messageId,
+                'phone_numer_id' => $value['metadata']['phone_number_id'] ?? null,
+                'meta_payload'   => json_encode($messageData, JSON_UNESCAPED_UNICODE),
             ]);
 
             WattsChatEvent::dispatch($message);

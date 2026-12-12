@@ -379,6 +379,8 @@ class HomeController extends Controller
                     ]);
                 }
             }
+
+            \App\Services\WhatsApp\MetaChatSyncService::syncStatusesFromWebhook($value);
         }
 
         // -------------------------------------------------------------

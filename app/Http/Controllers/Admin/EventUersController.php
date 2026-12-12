@@ -1725,7 +1725,7 @@ class EventUersController extends Controller
             'users.*.id' => 'required|exists:event_users,id',
             'users.*.users_count' => 'required|numeric',
             'phone_setting_id' => 'required|exists:new_settings,id',
-            'type' => 'in:image,video,pdf'
+            'type' => 'nullable|in:image,video,pdf'
         ]); 
         if ($validator->fails()) { // if Validate Make Error Return Message Error
             return response()->json([

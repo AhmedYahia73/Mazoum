@@ -12,6 +12,15 @@ Route::post('/send_message', [HomeController::class, 'sendMessage']);
 Route::get('dashboard', 'DashboardController@index');
 
 Route::get('watts_chat', 'AdminWattsChatController@index');
+Route::get('watts_chat_meta', 'AdminWattsChatController@metaChat');
+
+Route::prefix('whatsapp_call')->group(function () {
+    Route::get('permission', 'AdminWhatsAppCallController@checkPermission');
+    Route::post('enable', 'AdminWhatsAppCallController@enableCalling');
+    Route::post('request_permission', 'AdminWhatsAppCallController@requestPermission');
+    Route::post('connect', 'AdminWhatsAppCallController@connect');
+    Route::post('action', 'AdminWhatsAppCallController@action');
+});
 
 // UserChat Admin & Employee Routes
 Route::get('user_chat/conversations', 'UserChatController@admin_conversations');

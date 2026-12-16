@@ -181,9 +181,31 @@ class WaWebService
             }
         }
 
+        $relatedJids = [$jid];
+        $phone = self::extractPhoneFromJid($jid);
+        if ($phone === null) {
+            $chatRecord = WaWebChat::where('wa_web_session_id', $session->id)
+                ->where('jid', $jid)
+                ->first();
+            $phone = $chatRecord ? $chatRecord->phone : null;
+        }
+
+        if (!empty($phone)) {
+            $samePhoneJids = WaWebChat::where('wa_web_session_id', $session->id)
+                ->where('phone', $phone)
+                ->pluck('jid')
+                ->all();
+            $relatedJids = array_values(array_unique(array_merge(
+                $relatedJids,
+                ["{$phone}@s.whatsapp.net"],
+                $samePhoneJids
+            )));
+        }
+
         $messages = WaWebMessage::where('wa_web_session_id', $session->id)
-            ->where('jid', $jid)
+            ->whereIn('jid', $relatedJids)
             ->orderBy('message_timestamp', 'asc')
+            ->orderBy('id', 'asc')
             ->limit($limit)
             ->get();
 

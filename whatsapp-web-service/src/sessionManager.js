@@ -736,10 +736,34 @@ class SessionManager {
         );
     }
 
+    getRelatedJids(meta, jid) {
+        const related = new Set([jid]);
+        const phone = this.resolvePhone(meta, jid);
+        if (phone) {
+            related.add(`${phone}@s.whatsapp.net`);
+            for (const [lid, mappedPhone] of meta.lidToPhone.entries()) {
+                if (mappedPhone === phone) related.add(lid);
+            }
+            for (const chat of meta.chats.values()) {
+                if (chat.phone === phone) related.add(chat.jid);
+            }
+        }
+        return Array.from(related);
+    }
+
     getMessages(sessionId, jidOrPhone, limit = 50) {
         const meta = this.getOrCreateMeta(sessionId);
         const jid = normalizeJid(jidOrPhone);
-        const list = meta.messages.get(jid) || [];
+        const relatedJids = this.getRelatedJids(meta, jid);
+
+        const byId = new Map();
+        for (const rJid of relatedJids) {
+            for (const msg of meta.messages.get(rJid) || []) {
+                byId.set(msg.message_id, msg);
+            }
+        }
+
+        const list = Array.from(byId.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
         return list.slice(-Math.max(1, Math.min(500, limit)));
     }
 

@@ -84,10 +84,85 @@ class SessionManager {
         }
     }
 
+    getSessionAuthDir(sessionId) {
+        return path.join(config.sessionsDir, `session_${sessionId}`);
+    }
+
+    loadLidMappingsFromAuthDir(sessionId, meta) {
+        const authDir = this.getSessionAuthDir(sessionId);
+        if (!fs.existsSync(authDir)) return;
+        try {
+            const files = fs.readdirSync(authDir);
+            for (const file of files) {
+                const match = file.match(/^lid-mapping-(.+)_reverse\.json$/);
+                if (!match) continue;
+                const lidUser = match[1];
+                try {
+                    const raw = fs.readFileSync(path.join(authDir, file), 'utf8');
+                    const pn = JSON.parse(raw);
+                    if (typeof pn === 'string' && /^\d+$/.test(pn)) {
+                        meta.lidToPhone.set(`${lidUser}@lid`, pn);
+                    }
+                } catch (_) {
+                    // Ignore malformed mapping file
+                }
+            }
+        } catch (_) {
+            // Ignore directory read error
+        }
+    }
+
+    loadStore(sessionId, meta) {
+        const storePath = path.join(this.getSessionAuthDir(sessionId), 'store.json');
+        if (fs.existsSync(storePath)) {
+            try {
+                const data = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+                if (data.lidToPhone && typeof data.lidToPhone === 'object') {
+                    for (const [lid, phone] of Object.entries(data.lidToPhone)) {
+                        if (phone) meta.lidToPhone.set(lid, phone);
+                    }
+                }
+                if (data.contacts && typeof data.contacts === 'object') {
+                    for (const [jid, c] of Object.entries(data.contacts)) {
+                        meta.contacts.set(jid, c);
+                    }
+                }
+                if (data.chats && typeof data.chats === 'object') {
+                    for (const [jid, chat] of Object.entries(data.chats)) {
+                        meta.chats.set(jid, chat);
+                    }
+                }
+            } catch (_) {
+                // Ignore corrupt store.json
+            }
+        }
+        this.loadLidMappingsFromAuthDir(sessionId, meta);
+    }
+
+    scheduleSaveStore(sessionId, meta) {
+        if (meta.saveTimer) clearTimeout(meta.saveTimer);
+        meta.saveTimer = setTimeout(() => {
+            const authDir = this.getSessionAuthDir(sessionId);
+            if (!fs.existsSync(authDir)) return;
+            try {
+                const payload = {
+                    lidToPhone: Object.fromEntries(meta.lidToPhone),
+                    contacts: Object.fromEntries(meta.contacts),
+                    chats: Object.fromEntries(meta.chats),
+                };
+                fs.writeFileSync(path.join(authDir, 'store.json'), JSON.stringify(payload), 'utf8');
+            } catch (_) {
+                // Ignore write error
+            }
+        }, 1000);
+    }
+
     getOrCreateMeta(sessionId) {
         if (!this.sessions.has(sessionId)) {
-            this.sessions.set(sessionId, {
+            const meta = {
+                sessionId,
                 sock: null,
+                authKeys: null,
                 state: 'disconnected',
                 qrRaw: null,
                 qrBase64: null,
@@ -97,7 +172,11 @@ class SessionManager {
                 messages: new Map(),
                 contacts: new Map(),
                 lidToPhone: new Map(),
-            });
+                appStateSynced: false,
+                saveTimer: null,
+            };
+            this.loadStore(sessionId, meta);
+            this.sessions.set(sessionId, meta);
         }
         return this.sessions.get(sessionId);
     }
@@ -147,6 +226,9 @@ class SessionManager {
             if (bestName && (this.isPlaceholderName(existingChat.name, key, existingChat.phone) || contactInfo?.name)) {
                 existingChat.name = bestName;
             }
+        }
+        if (meta.sessionId) {
+            this.scheduleSaveStore(meta.sessionId, meta);
         }
     }
 
@@ -203,6 +285,9 @@ class SessionManager {
                 ? Number(chat.conversationTimestamp)
                 : (existing.last_message_at || null),
         });
+        if (meta.sessionId) {
+            this.scheduleSaveStore(meta.sessionId, meta);
+        }
     }
 
     pushMessage(meta, rawMsg) {
@@ -274,9 +359,10 @@ class SessionManager {
         }
 
         meta.state = 'connecting';
-        const authDir = path.join(config.sessionsDir, `session_${sessionId}`);
+        const authDir = this.getSessionAuthDir(sessionId);
         const { state, saveCreds } = await useMultiFileAuthState(authDir);
         const { version } = await fetchLatestBaileysVersion();
+        meta.authKeys = state.keys;
 
         const sock = makeWASocket({
             version,
@@ -438,29 +524,98 @@ class SessionManager {
         return { session_key: sessionId, state: 'disconnected' };
     }
 
-    async getChats(sessionId) {
-        const meta = this.getOrCreateMeta(sessionId);
-        const lidMapping = meta.sock?.signalRepository?.lidMapping;
+    async resolveLidPhone(meta, sessionId, lidJid) {
+        if (!lidJid || !lidJid.endsWith('@lid')) return null;
+        if (meta.lidToPhone.has(lidJid)) return meta.lidToPhone.get(lidJid);
 
+        const lidUser = lidJid.split('@')[0].split(':')[0];
+
+        const lidMapping = meta.sock?.signalRepository?.lidMapping;
         if (lidMapping && typeof lidMapping.getPNForLID === 'function') {
-            for (const chat of meta.chats.values()) {
-                if (!chat.phone && chat.jid.endsWith('@lid')) {
-                    try {
-                        const pnJid = await lidMapping.getPNForLID(chat.jid);
-                        const phone = extractPhoneFromJid(pnJid);
-                        if (phone) {
-                            meta.lidToPhone.set(chat.jid, phone);
-                            chat.phone = phone;
-                            const pnContact = meta.contacts.get(`${phone}@s.whatsapp.net`);
-                            if (!chat.name && pnContact) {
-                                chat.name = pnContact.name || pnContact.verifiedName || pnContact.notify || null;
-                            }
-                        }
-                    } catch (_) {
-                        // Ignore lookup failure for unmapped LIDs
-                    }
+            try {
+                const pnJid = await lidMapping.getPNForLID(lidJid);
+                const phone = extractPhoneFromJid(pnJid);
+                if (phone) {
+                    meta.lidToPhone.set(lidJid, phone);
+                    return phone;
+                }
+            } catch (_) {
+                // Ignore
+            }
+        }
+
+        if (meta.authKeys && typeof meta.authKeys.get === 'function') {
+            try {
+                const res = await meta.authKeys.get('lid-mapping', [`${lidUser}_reverse`]);
+                const pn = res?.[`${lidUser}_reverse`];
+                if (typeof pn === 'string' && /^\d+$/.test(pn)) {
+                    meta.lidToPhone.set(lidJid, pn);
+                    return pn;
+                }
+            } catch (_) {
+                // Ignore
+            }
+        }
+
+        this.loadLidMappingsFromAuthDir(sessionId, meta);
+        if (meta.lidToPhone.has(lidJid)) return meta.lidToPhone.get(lidJid);
+
+        if (meta.sock && meta.state === 'connected' && typeof meta.sock.onWhatsApp === 'function') {
+            try {
+                const [info] = await meta.sock.onWhatsApp(lidJid);
+                const phone = extractPhoneFromJid(info?.jid);
+                if (phone) {
+                    meta.lidToPhone.set(lidJid, phone);
+                    return phone;
+                }
+            } catch (_) {
+                // Ignore
+            }
+        }
+
+        return null;
+    }
+
+    async getChats(sessionId, knownJids = []) {
+        const meta = this.getOrCreateMeta(sessionId);
+
+        if (meta.sock && meta.state === 'connected' && !meta.appStateSynced && meta.contacts.size === 0) {
+            meta.appStateSynced = true;
+            try {
+                await meta.sock.resyncAppState(['critical_unblock_low'], false);
+            } catch (_) {
+                // Ignore if app state sync is unavailable
+            }
+        }
+
+        for (const jid of knownJids) {
+            if (jid && !meta.chats.has(jid)) {
+                this.upsertChat(meta, { id: jid });
+            }
+        }
+
+        let updated = false;
+        for (const chat of meta.chats.values()) {
+            if (!chat.phone && chat.jid.endsWith('@lid')) {
+                const phone = await this.resolveLidPhone(meta, sessionId, chat.jid);
+                if (phone) {
+                    chat.phone = phone;
+                    updated = true;
                 }
             }
+            if (!chat.name) {
+                const contact = meta.contacts.get(chat.jid)
+                    || (chat.phone ? meta.contacts.get(`${chat.phone}@s.whatsapp.net`) : null);
+                const bestName = contact?.name || contact?.verifiedName || contact?.notify || null;
+                if (bestName) {
+                    chat.name = bestName;
+                    updated = true;
+                }
+            }
+        }
+
+        if (updated) {
+            this.scheduleSaveStore(sessionId, meta);
         }
 
         return Array.from(meta.chats.values()).sort(

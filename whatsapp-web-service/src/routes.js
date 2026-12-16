@@ -38,7 +38,10 @@ module.exports = function createRouter(sessionManager) {
 
     router.get('/sessions/:sessionId/chats', async (req, res) => {
         try {
-            const data = await sessionManager.getChats(req.params.sessionId);
+            const knownJids = typeof req.query.jids === 'string' && req.query.jids.trim() !== ''
+                ? req.query.jids.split(',').map((j) => j.trim()).filter(Boolean)
+                : [];
+            const data = await sessionManager.getChats(req.params.sessionId, knownJids);
             res.json({ status: true, data });
         } catch (err) {
             res.status(500).json({ status: false, message: err.message });

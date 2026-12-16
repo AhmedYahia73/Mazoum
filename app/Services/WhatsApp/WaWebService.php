@@ -98,7 +98,18 @@ class WaWebService
     public static function getChats(string $sessionKey): array
     {
         $session = WaWebSession::where('session_key', $sessionKey)->firstOrFail();
-        $response = self::client()->get(self::baseUrl() . "/sessions/{$sessionKey}/chats");
+
+        $unresolvedJids = WaWebChat::where('wa_web_session_id', $session->id)
+            ->where(function ($q) {
+                $q->whereNull('phone')->orWhereNull('name');
+            })
+            ->pluck('jid')
+            ->filter()
+            ->values()
+            ->all();
+
+        $query = !empty($unresolvedJids) ? ['jids' => implode(',', $unresolvedJids)] : [];
+        $response = self::client()->get(self::baseUrl() . "/sessions/{$sessionKey}/chats", $query);
         $body = $response->json() ?? [];
 
         if ($response->successful() && !empty($body['data']) && is_array($body['data'])) {

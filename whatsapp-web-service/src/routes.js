@@ -48,6 +48,16 @@ module.exports = function createRouter(sessionManager) {
         }
     });
 
+    router.post('/sessions/:sessionId/chats/resolve', async (req, res) => {
+        try {
+            const knownJids = Array.isArray(req.body?.jids) ? req.body.jids.filter(Boolean) : [];
+            const data = await sessionManager.getChats(req.params.sessionId, knownJids);
+            res.json({ status: true, data });
+        } catch (err) {
+            res.status(500).json({ status: false, message: err.message });
+        }
+    });
+
     router.get('/sessions/:sessionId/chats/:jid/messages', (req, res) => {
         const limit = parseInt(req.query.limit || '50', 10);
         const data = sessionManager.getMessages(req.params.sessionId, req.params.jid, limit);

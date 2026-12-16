@@ -524,7 +524,7 @@ class SessionManager {
         return { session_key: sessionId, state: 'disconnected' };
     }
 
-    async resolveLidPhone(meta, sessionId, lidJid) {
+    async resolveLidPhone(meta, sessionId, lidJid, allowRemoteQuery = true) {
         if (!lidJid || !lidJid.endsWith('@lid')) return null;
         if (meta.lidToPhone.has(lidJid)) return meta.lidToPhone.get(lidJid);
 
@@ -560,7 +560,7 @@ class SessionManager {
         this.loadLidMappingsFromAuthDir(sessionId, meta);
         if (meta.lidToPhone.has(lidJid)) return meta.lidToPhone.get(lidJid);
 
-        if (meta.sock && meta.state === 'connected' && typeof meta.sock.onWhatsApp === 'function') {
+        if (allowRemoteQuery && meta.sock && meta.state === 'connected' && typeof meta.sock.onWhatsApp === 'function') {
             try {
                 const [info] = await meta.sock.onWhatsApp(lidJid);
                 const phone = extractPhoneFromJid(info?.jid);
@@ -582,7 +582,7 @@ class SessionManager {
         if (meta.sock && meta.state === 'connected' && !meta.appStateSynced && meta.contacts.size === 0) {
             meta.appStateSynced = true;
             try {
-                await meta.sock.resyncAppState(['critical_unblock_low'], false);
+                await meta.sock.resyncAppState(['critical_unblock_low'], true);
             } catch (_) {
                 // Ignore if app state sync is unavailable
             }
@@ -595,12 +595,15 @@ class SessionManager {
         }
 
         let updated = false;
+        const unresolvedLids = [];
         for (const chat of meta.chats.values()) {
             if (!chat.phone && chat.jid.endsWith('@lid')) {
-                const phone = await this.resolveLidPhone(meta, sessionId, chat.jid);
+                const phone = await this.resolveLidPhone(meta, sessionId, chat.jid, false);
                 if (phone) {
                     chat.phone = phone;
                     updated = true;
+                } else {
+                    unresolvedLids.push(chat.jid);
                 }
             }
             if (!chat.name) {
@@ -611,6 +614,34 @@ class SessionManager {
                     chat.name = bestName;
                     updated = true;
                 }
+            }
+        }
+
+        // Batch-query a small slice of unresolved LIDs via onWhatsApp without timing out
+        if (unresolvedLids.length > 0 && meta.sock && meta.state === 'connected' && typeof meta.sock.onWhatsApp === 'function') {
+            try {
+                const batch = unresolvedLids.slice(0, 25);
+                const results = await meta.sock.onWhatsApp(...batch);
+                if (Array.isArray(results)) {
+                    for (const info of results) {
+                        const phone = extractPhoneFromJid(info?.jid);
+                        const lid = info?.lid;
+                        if (phone && lid) {
+                            meta.lidToPhone.set(lid, phone);
+                            const chat = meta.chats.get(lid);
+                            if (chat) {
+                                chat.phone = phone;
+                                const contact = meta.contacts.get(`${phone}@s.whatsapp.net`);
+                                if (!chat.name && contact) {
+                                    chat.name = contact.name || contact.verifiedName || contact.notify || null;
+                                }
+                                updated = true;
+                            }
+                        }
+                    }
+                }
+            } catch (_) {
+                // Ignore batch lookup error
             }
         }
 

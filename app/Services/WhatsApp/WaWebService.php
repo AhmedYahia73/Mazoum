@@ -103,13 +103,17 @@ class WaWebService
             ->where(function ($q) {
                 $q->whereNull('phone')->orWhereNull('name');
             })
+            ->orderByDesc('last_message_at')
             ->pluck('jid')
             ->filter()
             ->values()
             ->all();
 
-        $query = !empty($unresolvedJids) ? ['jids' => implode(',', $unresolvedJids)] : [];
-        $response = self::client()->get(self::baseUrl() . "/sessions/{$sessionKey}/chats", $query);
+        $response = !empty($unresolvedJids)
+            ? self::client()->timeout(30)->post(self::baseUrl() . "/sessions/{$sessionKey}/chats/resolve", [
+                'jids' => $unresolvedJids,
+            ])
+            : self::client()->get(self::baseUrl() . "/sessions/{$sessionKey}/chats");
         $body = $response->json() ?? [];
 
         if ($response->successful() && !empty($body['data']) && is_array($body['data'])) {

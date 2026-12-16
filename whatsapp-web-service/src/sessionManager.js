@@ -4,63 +4,16 @@ const axios = require('axios');
 const pino = require('pino');
 const QRCode = require('qrcode');
 const config = require('./config');
-
-// Baileys v7 is ESM-only; load it lazily from this CommonJS module.
-let baileysPromise = null;
-function loadBaileys() {
-    if (!baileysPromise) {
-        baileysPromise = import('baileys').then((mod) => ({
-            makeWASocket: mod.default?.default || mod.default || mod.makeWASocket,
-            useMultiFileAuthState: mod.useMultiFileAuthState,
-            DisconnectReason: mod.DisconnectReason,
-            fetchLatestBaileysVersion: mod.fetchLatestBaileysVersion,
-        }));
-    }
-    return baileysPromise;
-}
+const {
+    loadBaileys,
+    ACK_STATUS_MAP,
+    extractPhoneFromJid,
+    normalizeJid,
+    extractMessageText,
+    downloadAndSaveMedia,
+} = require('./helpers');
 
 const logger = pino({ level: 'warn' });
-
-const ACK_STATUS_MAP = {
-    0: 'failed',
-    1: 'pending',
-    2: 'sent',
-    3: 'delivered',
-    4: 'read',
-    5: 'read',
-};
-
-function extractPhoneFromJid(jid) {
-    if (!jid || typeof jid !== 'string') return null;
-    if (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@c.us')) {
-        const user = jid.split('@')[0].split(':')[0];
-        const digits = user.replace(/[^0-9]/g, '');
-        return digits || null;
-    }
-    return null;
-}
-
-function normalizeJid(input) {
-    if (!input) return '';
-    if (input.includes('@')) return input;
-    const digits = String(input).replace(/[^0-9]/g, '');
-    return digits ? `${digits}@s.whatsapp.net` : '';
-}
-
-function extractMessageText(msg) {
-    const m = msg?.message;
-    if (!m) return { type: 'unknown', body: '' };
-    if (m.conversation) return { type: 'text', body: m.conversation };
-    if (m.extendedTextMessage?.text) return { type: 'text', body: m.extendedTextMessage.text };
-    if (m.imageMessage) return { type: 'image', body: m.imageMessage.caption || '[image]' };
-    if (m.videoMessage) return { type: 'video', body: m.videoMessage.caption || '[video]' };
-    if (m.documentMessage) return { type: 'document', body: m.documentMessage.fileName || '[document]' };
-    if (m.audioMessage) return { type: 'audio', body: '[audio]' };
-    if (m.stickerMessage) return { type: 'sticker', body: '[sticker]' };
-    if (m.buttonsResponseMessage) return { type: 'button', body: m.buttonsResponseMessage.selectedDisplayText || '' };
-    if (m.listResponseMessage) return { type: 'interactive', body: m.listResponseMessage.title || '' };
-    return { type: Object.keys(m)[0] || 'unknown', body: '' };
-}
 
 class SessionManager {
     constructor(io) {
@@ -309,7 +262,7 @@ class SessionManager {
         }
     }
 
-    pushMessage(meta, rawMsg, { isLive = false } = {}) {
+    async pushMessage(meta, rawMsg, { isLive = false, mediaUrl = null } = {}) {
         const jid = rawMsg?.key?.remoteJid;
         if (!jid || jid === 'status@broadcast') return null;
 
@@ -368,6 +321,16 @@ class SessionManager {
         });
 
         const updatedChat = meta.chats.get(jid);
+        let mediaFields = {};
+        if (mediaUrl) {
+            mediaFields.media_url = mediaUrl;
+        } else if (isLive && !fromMe && ['image', 'video', 'audio', 'document', 'sticker'].includes(type)) {
+            const downloaded = await downloadAndSaveMedia(meta.sock, logger, rawMsg, rawMsg.key.id);
+            if (downloaded) {
+                mediaFields = downloaded;
+            }
+        }
+
         const formatted = {
             message_id: rawMsg.key.id,
             jid,
@@ -376,6 +339,9 @@ class SessionManager {
             chat_name: updatedChat?.name || chatPushName || null,
             message_type: type,
             body,
+            media_url: mediaFields.media_url || null,
+            ...(mediaFields.media_path ? { media_path: mediaFields.media_path } : {}),
+            ...(mediaFields.media_base64 ? { media_base64: mediaFields.media_base64, media_ext: mediaFields.media_ext } : {}),
             status: fromMe ? (ACK_STATUS_MAP[rawMsg.status] || 'sent') : 'received',
             timestamp,
         };
@@ -532,12 +498,12 @@ class SessionManager {
             this.emitEvent(sessionId, 'chats.upsert', { chats: Array.from(meta.chats.values()) });
         });
 
-        sock.ev.on('messages.upsert', ({ messages, type }) => {
+        sock.ev.on('messages.upsert', async ({ messages, type }) => {
             const isLive = type === 'notify';
             const parsed = [];
             const touchedChats = new Map();
             for (const m of messages) {
-                const item = this.pushMessage(meta, m, { isLive });
+                const item = await this.pushMessage(meta, m, { isLive });
                 if (item) {
                     parsed.push(item);
                     for (const rJid of this.getRelatedJids(meta, item.jid)) {
@@ -827,7 +793,7 @@ class SessionManager {
         }
 
         const sent = await meta.sock.sendMessage(jid, content);
-        return this.pushMessage(meta, sent, { isLive: true });
+        return this.pushMessage(meta, sent, { isLive: true, mediaUrl: mediaUrl || null });
     }
 
     async markRead(sessionId, jidOrPhone, messageIds = []) {

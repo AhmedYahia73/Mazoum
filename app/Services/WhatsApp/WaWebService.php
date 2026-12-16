@@ -443,6 +443,24 @@ class WaWebService
             }
         }
 
+        $mediaUrl = $msg['media_url'] ?? null;
+        if (empty($mediaUrl) && !empty($msg['media_path'])) {
+            $mediaUrl = asset($msg['media_path']);
+        } elseif (empty($mediaUrl) && !empty($msg['media_base64'])) {
+            $ext = preg_replace('/[^a-zA-Z0-9]/', '', (string) ($msg['media_ext'] ?? 'bin')) ?: 'bin';
+            $safeId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $messageId) ?: uniqid('wa_', true);
+            $fileName = "wa_{$safeId}.{$ext}";
+            $targetDir = public_path('uploads/wa_web');
+            if (!is_dir($targetDir)) {
+                mkdir($targetDir, 0755, true);
+            }
+            $decoded = base64_decode((string) $msg['media_base64'], true);
+            if ($decoded !== false) {
+                file_put_contents($targetDir . DIRECTORY_SEPARATOR . $fileName, $decoded);
+                $mediaUrl = asset('uploads/wa_web/' . $fileName);
+            }
+        }
+
         WaWebMessage::updateOrCreate(
             ['wa_web_session_id' => $session->id, 'message_id' => $messageId],
             [
@@ -452,7 +470,7 @@ class WaWebService
                 'sender_phone' => $senderPhone,
                 'message_type' => $msg['message_type'] ?? 'text',
                 'body' => $msg['body'] ?? '',
-                'media_url' => $msg['media_url'] ?? null,
+                'media_url' => $mediaUrl,
                 'status' => $msg['status'] ?? 'received',
                 'message_timestamp' => $timestamp,
                 'raw_payload' => json_encode($msg, JSON_UNESCAPED_UNICODE),

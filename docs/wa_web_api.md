@@ -257,19 +257,20 @@ Content-Type: application/json
 ## 8. إرسال رسالة (Send Message)
 
 - **Endpoint:** `POST /admin/wa_web/sessions/{sessionKey}/messages/send`
-- **الشرح:** يرسل رسالة نصية أو وسائط (صورة، فيديو، ملف) من الجلسة المتصلة إلى رقم أو `jid`.
+- **الشرح:** يرسل رسالة نصية أو وسائط (صورة، فيديو، ملف) من الجلسة المتصلة إلى رقم أو `jid`. يدعم إرسال ملف مباشر عبر `multipart/form-data` (حقل `file`) أو تمرير رابط عبر `media_url`.
 - **URL Params:**
   - `sessionKey` (string، مطلوب): معرّف الجلسة.
-- **Body (JSON):**
+- **Body (`JSON` أو `multipart/form-data` عند رفع ملف):**
 
 | الحقل | النوع | مطلوب؟ | الوصف |
 | :--- | :--- | :--- | :--- |
 | `to` | string | نعم | رقم الهاتف (مثل `201034433148`) أو الـ `jid` الكامل |
 | `type` | string | لا (افتراضي `text`) | نوع الرسالة: `text` أو `image` أو `video` أو `document` |
 | `text` | string | مطلوب لو `type=text` | نص الرسالة |
-| `media_url` | url | مطلوب لو `type=image/video/document` | رابط مباشر للملف |
+| `file` | file | مطلوب لو `type=image/video/document` (أو `media_url`) | رفع ملف مباشر (بحد أقصى 25MB) |
+| `media_url` | url | مطلوب لو `type=image/video/document` (أو `file`) | رابط مباشر للملف |
 | `caption` | string | لا | وصف مرفق مع الصورة/الفيديو/الملف |
-| `file_name` | string | لا | اسم الملف عند إرسال `document` |
+| `file_name` | string | لا | اسم الملف عند إرسال `document` (يؤخذ تلقائياً من اسم الملف المرفوع إذا لم يُمرر) |
 
 - **Response (`200 OK`):**
 

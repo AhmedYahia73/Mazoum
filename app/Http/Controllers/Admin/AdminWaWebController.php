@@ -74,7 +74,8 @@ class AdminWaWebController extends Controller
             'to' => 'required|string',
             'type' => 'sometimes|in:text,image,video,document',
             'text' => 'required_if:type,text|nullable|string',
-            'media_url' => 'required_if:type,image,video,document|nullable|url',
+            'media_url' => 'nullable|url',
+            'file' => 'nullable|file|max:25600',
             'caption' => 'nullable|string',
             'file_name' => 'nullable|string',
         ]);
@@ -82,13 +83,38 @@ class AdminWaWebController extends Controller
             return response()->json(['errors' => $validator->errors()], 400);
         }
 
+        $type = $request->input('type', 'text');
+        $mediaUrl = (string) $request->input('media_url', '');
+        $fileName = (string) $request->input('file_name', '');
+
+        if ($request->hasFile('file')) {
+            $uploaded = $request->file('file');
+            $ext = $uploaded->getClientOriginalExtension() ?: $uploaded->extension() ?: 'bin';
+            $storedName = uniqid('wa_', true) . '.' . $ext;
+            $targetDir = public_path('uploads/wa_web');
+            if (!is_dir($targetDir)) {
+                mkdir($targetDir, 0755, true);
+            }
+            $uploaded->move($targetDir, $storedName);
+            $mediaUrl = asset('uploads/wa_web/' . $storedName);
+            if ($fileName === '') {
+                $fileName = $uploaded->getClientOriginalName();
+            }
+        }
+
+        if (in_array($type, ['image', 'video', 'document'], true) && $mediaUrl === '') {
+            return response()->json([
+                'errors' => ['file' => ['Either file or media_url is required for media messages.']],
+            ], 400);
+        }
+
         $result = WaWebService::sendMessage($sessionKey, [
             'to' => $request->to,
-            'type' => $request->input('type', 'text'),
+            'type' => $type,
             'text' => $request->input('text', ''),
-            'mediaUrl' => $request->input('media_url', ''),
+            'mediaUrl' => $mediaUrl,
             'caption' => $request->input('caption', ''),
-            'fileName' => $request->input('file_name', ''),
+            'fileName' => $fileName,
         ]);
 
         return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));

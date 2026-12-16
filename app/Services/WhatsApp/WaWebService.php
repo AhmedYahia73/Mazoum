@@ -209,6 +209,30 @@ class WaWebService
             ->limit($limit)
             ->get();
 
+        // Opening a chat marks its unread_count as 0 across all linked JIDs for this contact
+        WaWebChat::where('wa_web_session_id', $session->id)
+            ->whereIn('jid', $relatedJids)
+            ->where('unread_count', '>', 0)
+            ->update(['unread_count' => 0]);
+
+        $unreadMsgIds = $messages
+            ->where('from_me', false)
+            ->where('status', '!=', 'read')
+            ->pluck('message_id')
+            ->values()
+            ->all();
+
+        if (!empty($unreadMsgIds)) {
+            try {
+                self::client()->timeout(5)->post(self::baseUrl() . "/sessions/{$sessionKey}/messages/read", [
+                    'jid' => $jid,
+                    'message_ids' => array_slice($unreadMsgIds, -20),
+                ]);
+            } catch (\Throwable $e) {
+                // Non-fatal if WhatsApp socket is temporarily offline
+            }
+        }
+
         return [
             'status' => true,
             'http_code' => 200,
@@ -408,6 +432,16 @@ class WaWebService
         }
 
         $chat->update($chatUpdates);
+
+        if (!empty($msg['from_me'])) {
+            $chat->update(['unread_count' => 0]);
+            if (!empty($chat->phone)) {
+                WaWebChat::where('wa_web_session_id', $session->id)
+                    ->where('phone', $chat->phone)
+                    ->where('id', '!=', $chat->id)
+                    ->update(['unread_count' => 0]);
+            }
+        }
 
         WaWebMessage::updateOrCreate(
             ['wa_web_session_id' => $session->id, 'message_id' => $messageId],

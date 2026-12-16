@@ -284,11 +284,21 @@ class SessionManager {
             name = candidateName;
         }
 
+        const nextUnread = chat.unreadCount ?? existing.unread_count ?? 0;
+        if (chat.unreadCount === 0) {
+            for (const rJid of this.getRelatedJids(meta, jid)) {
+                const rChat = meta.chats.get(rJid);
+                if (rChat && rChat.unread_count !== 0) {
+                    rChat.unread_count = 0;
+                }
+            }
+        }
+
         meta.chats.set(jid, {
             jid,
             phone: phone || null,
             name: name || null,
-            unread_count: chat.unreadCount ?? existing.unread_count ?? 0,
+            unread_count: nextUnread,
             last_message: chat.last_message ?? existing.last_message ?? null,
             last_message_at: chat.conversationTimestamp
                 ? Number(chat.conversationTimestamp)
@@ -299,7 +309,7 @@ class SessionManager {
         }
     }
 
-    pushMessage(meta, rawMsg) {
+    pushMessage(meta, rawMsg, { isLive = false } = {}) {
         const jid = rawMsg?.key?.remoteJid;
         if (!jid || jid === 'status@broadcast') return null;
 
@@ -325,10 +335,34 @@ class SessionManager {
             this.recordContact(meta, { id: senderJid, notify: chatPushName, pnJid: rawMsg?.key?.remoteJidAlt });
         }
 
+        if (!meta.messages.has(jid)) {
+            meta.messages.set(jid, []);
+        }
+        const list = meta.messages.get(jid);
+        const existingIdx = list.findIndex((m) => m.message_id === rawMsg.key.id);
+        const isNewMessage = existingIdx < 0;
+
+        let unreadCountOverride;
+        if (isLive && isNewMessage) {
+            if (fromMe) {
+                unreadCountOverride = 0;
+                for (const rJid of this.getRelatedJids(meta, jid)) {
+                    const rChat = meta.chats.get(rJid);
+                    if (rChat && rChat.unread_count !== 0) {
+                        rChat.unread_count = 0;
+                    }
+                }
+            } else {
+                const prevUnread = meta.chats.get(jid)?.unread_count || 0;
+                unreadCountOverride = prevUnread + 1;
+            }
+        }
+
         this.upsertChat(meta, {
             id: jid,
             pnJid: rawMsg?.key?.remoteJidAlt || null,
             notify: chatPushName,
+            unreadCount: unreadCountOverride,
             last_message: body,
             conversationTimestamp: timestamp,
         });
@@ -346,11 +380,6 @@ class SessionManager {
             timestamp,
         };
 
-        if (!meta.messages.has(jid)) {
-            meta.messages.set(jid, []);
-        }
-        const list = meta.messages.get(jid);
-        const existingIdx = list.findIndex((m) => m.message_id === formatted.message_id);
         if (existingIdx >= 0) {
             list[existingIdx] = { ...list[existingIdx], ...formatted };
         } else {
@@ -504,13 +533,24 @@ class SessionManager {
         });
 
         sock.ev.on('messages.upsert', ({ messages, type }) => {
+            const isLive = type === 'notify';
             const parsed = [];
+            const touchedChats = new Map();
             for (const m of messages) {
-                const item = this.pushMessage(meta, m);
-                if (item) parsed.push(item);
+                const item = this.pushMessage(meta, m, { isLive });
+                if (item) {
+                    parsed.push(item);
+                    for (const rJid of this.getRelatedJids(meta, item.jid)) {
+                        const c = meta.chats.get(rJid);
+                        if (c) touchedChats.set(rJid, c);
+                    }
+                }
             }
             if (parsed.length > 0) {
                 this.emitEvent(sessionId, 'messages.upsert', { type, messages: parsed });
+            }
+            if (isLive && touchedChats.size > 0) {
+                this.emitEvent(sessionId, 'chats.upsert', { chats: Array.from(touchedChats.values()) });
             }
         });
 
@@ -787,7 +827,7 @@ class SessionManager {
         }
 
         const sent = await meta.sock.sendMessage(jid, content);
-        return this.pushMessage(meta, sent);
+        return this.pushMessage(meta, sent, { isLive: true });
     }
 
     async markRead(sessionId, jidOrPhone, messageIds = []) {
@@ -799,6 +839,18 @@ class SessionManager {
         const keys = messageIds.map((id) => ({ remoteJid: jid, id, fromMe: false }));
         if (keys.length > 0) {
             await meta.sock.readMessages(keys);
+        }
+        const resetChats = [];
+        for (const rJid of this.getRelatedJids(meta, jid)) {
+            const chat = meta.chats.get(rJid);
+            if (chat) {
+                chat.unread_count = 0;
+                resetChats.push(chat);
+            }
+        }
+        if (resetChats.length > 0) {
+            this.scheduleSaveStore(sessionId, meta);
+            this.emitEvent(sessionId, 'chats.upsert', { chats: resetChats });
         }
         return { ok: true };
     }

@@ -174,6 +174,7 @@ class SessionManager {
                 state: 'disconnected',
                 qrRaw: null,
                 qrBase64: null,
+                pairingCode: null,
                 phone: null,
                 name: null,
                 chats: new Map(),
@@ -408,6 +409,7 @@ class SessionManager {
                 meta.state = 'connected';
                 meta.qrRaw = null;
                 meta.qrBase64 = null;
+                meta.pairingCode = null;
                 meta.phone = sock.user?.id ? sock.user.id.split(':')[0].split('@')[0] : null;
                 meta.name = sock.user?.name || null;
 
@@ -547,6 +549,55 @@ class SessionManager {
             name: meta.name,
             qr_raw: meta.qrRaw,
             qr_base64: meta.qrBase64,
+            pairing_code: meta.pairingCode,
+        };
+    }
+
+    async requestPairingCode(sessionId, phoneNumber) {
+        const digits = String(phoneNumber || '').replace(/[^0-9]/g, '');
+        if (!digits || digits.length < 8) {
+            throw new Error('Valid phone number with country code is required');
+        }
+
+        const meta = this.getOrCreateMeta(sessionId);
+        if (meta.state === 'connected') {
+            throw new Error('Session is already connected');
+        }
+
+        if (!meta.sock) {
+            await this.startSession(sessionId);
+        }
+
+        // Wait briefly for the socket to finish connecting to WA servers (indicated by qr_ready or ~2s)
+        const deadline = Date.now() + 12000;
+        while (Date.now() < deadline) {
+            if (meta.state === 'connected') {
+                throw new Error('Session is already connected');
+            }
+            if (meta.sock && (meta.state === 'qr_ready' || meta.qrRaw)) {
+                break;
+            }
+            await new Promise((r) => setTimeout(r, 400));
+        }
+
+        if (!meta.sock) {
+            throw new Error('Socket is not initialized');
+        }
+
+        const code = await meta.sock.requestPairingCode(digits);
+        meta.pairingCode = code;
+
+        this.emitEvent(sessionId, 'pairing_code', {
+            state: meta.state,
+            phone: digits,
+            pairing_code: code,
+        });
+
+        return {
+            session_key: sessionId,
+            state: meta.state,
+            phone: digits,
+            pairing_code: code,
         };
     }
 

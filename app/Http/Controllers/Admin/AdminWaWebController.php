@@ -20,13 +20,27 @@ class AdminWaWebController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'session_key' => 'required|alpha_dash|max:100',
+            'phone' => 'nullable|string|max:30',
         ]);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
         }
 
-        $result = WaWebService::startSession($request->session_key, auth()->id());
+        $result = WaWebService::startSession($request->session_key, auth()->id(), $request->input('phone'));
         return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
+    }
+
+    public function pairingCode(Request $request, $sessionKey)
+    {
+        $validator = Validator::make($request->all(), [
+            'phone' => 'required|string|max:30',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+
+        $result = WaWebService::requestPairingCode($sessionKey, $request->phone, auth()->id());
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));
     }
 
     public function status($sessionKey)

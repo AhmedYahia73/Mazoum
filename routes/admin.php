@@ -25,6 +25,7 @@ Route::prefix('whatsapp_call')->group(function () {
 Route::prefix('wa_web')->group(function () {
     Route::get('sessions', 'AdminWaWebController@sessions');
     Route::post('sessions/start', 'AdminWaWebController@start');
+    Route::post('sessions/{sessionKey}/pairing-code', 'AdminWaWebController@pairingCode');
     Route::get('sessions/{sessionKey}/status', 'AdminWaWebController@status');
     Route::post('sessions/{sessionKey}/logout', 'AdminWaWebController@logout');
     Route::get('sessions/{sessionKey}/chats', 'AdminWaWebController@chats');

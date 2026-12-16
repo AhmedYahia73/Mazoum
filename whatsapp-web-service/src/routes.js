@@ -17,9 +17,22 @@ module.exports = function createRouter(sessionManager) {
     router.post('/sessions/:sessionId/start', async (req, res) => {
         try {
             const data = await sessionManager.startSession(req.params.sessionId);
+            if (req.body?.phone) {
+                const pairing = await sessionManager.requestPairingCode(req.params.sessionId, req.body.phone);
+                return res.json({ status: true, data: { ...data, ...pairing } });
+            }
             res.json({ status: true, data });
         } catch (err) {
             res.status(500).json({ status: false, message: err.message });
+        }
+    });
+
+    router.post('/sessions/:sessionId/pairing-code', async (req, res) => {
+        try {
+            const data = await sessionManager.requestPairingCode(req.params.sessionId, req.body?.phone);
+            res.json({ status: true, data });
+        } catch (err) {
+            res.status(400).json({ status: false, message: err.message });
         }
     });
 

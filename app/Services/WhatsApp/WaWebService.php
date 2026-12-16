@@ -23,14 +23,15 @@ class WaWebService
         ])->timeout(15);
     }
 
-    public static function startSession(string $sessionKey, ?int $createdBy = null): array
+    public static function startSession(string $sessionKey, ?int $createdBy = null, ?string $phone = null): array
     {
         $session = WaWebSession::firstOrCreate(
             ['session_key' => $sessionKey],
             ['status' => 'connecting', 'created_by' => $createdBy]
         );
 
-        $response = self::client()->post(self::baseUrl() . "/sessions/{$sessionKey}/start");
+        $payload = $phone ? ['phone' => $phone] : [];
+        $response = self::client()->timeout(25)->post(self::baseUrl() . "/sessions/{$sessionKey}/start", $payload);
         $body = $response->json() ?? [];
 
         if ($response->successful() && !empty($body['data'])) {
@@ -40,6 +41,34 @@ class WaWebService
                 'qr_code' => $data['qr_base64'] ?? $session->qr_code,
                 'phone' => $data['phone'] ?? $session->phone,
                 'name' => $data['name'] ?? $session->name,
+            ]);
+        }
+
+        return [
+            'status' => $response->successful(),
+            'http_code' => $response->status(),
+            'session' => $session->fresh(),
+            'data' => $body['data'] ?? $body,
+        ];
+    }
+
+    public static function requestPairingCode(string $sessionKey, string $phone, ?int $createdBy = null): array
+    {
+        $session = WaWebSession::firstOrCreate(
+            ['session_key' => $sessionKey],
+            ['status' => 'connecting', 'created_by' => $createdBy]
+        );
+
+        $response = self::client()->timeout(25)->post(self::baseUrl() . "/sessions/{$sessionKey}/pairing-code", [
+            'phone' => $phone,
+        ]);
+        $body = $response->json() ?? [];
+
+        if ($response->successful() && !empty($body['data'])) {
+            $data = $body['data'];
+            $session->update([
+                'status' => $data['state'] ?? $session->status,
+                'phone' => $data['phone'] ?? $session->phone,
             ]);
         }
 

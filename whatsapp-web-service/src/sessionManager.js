@@ -324,7 +324,7 @@ class SessionManager {
         let mediaFields = {};
         if (mediaUrl) {
             mediaFields.media_url = mediaUrl;
-        } else if (isLive && !fromMe && ['image', 'video', 'audio', 'document', 'sticker'].includes(type)) {
+        } else if (isLive && ['image', 'video', 'audio', 'document', 'sticker'].includes(type)) {
             const downloaded = await downloadAndSaveMedia(meta.sock, logger, rawMsg, rawMsg.key.id);
             if (downloaded) {
                 mediaFields = downloaded;

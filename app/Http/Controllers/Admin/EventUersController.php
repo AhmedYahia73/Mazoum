@@ -795,6 +795,11 @@ class EventUersController extends Controller
 
                         if($user_event != null) {
 
+                            if (\App\Services\EventReminderService::hasBeenReminded($user_event)) {
+                                continue;
+                            }
+                            \App\Services\EventReminderService::acquireReminderLock($user_event->id);
+
                             $url_button = '?q=' . $user_event->event->lat . ',' . $user_event->event->long;
 
                             $user_name = $user_event->name;

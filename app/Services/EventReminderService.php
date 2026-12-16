@@ -11,6 +11,8 @@ use App\Services\WhatsApp\WhatsAppMediaOptimizerService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class EventReminderService
@@ -29,8 +31,41 @@ class EventReminderService
     ];
 
     /**
+     * Unified deduplication check across ALL reminder methods
+     * (events:remind-tomorrow, events:remind-scheduled, remember-users-to-event, API).
+     */
+    public static function hasBeenReminded(EventUsers $eventUser): bool
+    {
+        if ((int) $eventUser->remember === 1) {
+            return true;
+        }
+
+        if (Cache::has('event_user_reminded_' . $eventUser->id)) {
+            return true;
+        }
+
+        return WattsChatModel::where('event_user_id', $eventUser->id)
+            ->whereIn('template_name', ['car_msg3_', 'reminder'])
+            ->where(function ($q) {
+                $q->whereNull('status')->orWhere('status', '!=', 'failed');
+            })
+            ->exists();
+    }
+
+    public static function acquireReminderLock(int $eventUserId): bool
+    {
+        return Cache::add('event_user_reminded_' . $eventUserId, true, now()->addDays(7));
+    }
+
+    public static function releaseReminderLock(int $eventUserId): void
+    {
+        Cache::forget('event_user_reminded_' . $eventUserId);
+    }
+
+    /**
      * Build the query for event users eligible to receive a reminder
-     * who have not yet been confirmed as reminded (remember is null or 0).
+     * who have not yet been confirmed as reminded (remember is null or 0)
+     * and have no non-failed reminder record in watts_chats.
      *
      * @param  int     $eventId
      * @param  string  $target  'all' | 'confirmed' | 'unconfirmed'
@@ -41,6 +76,16 @@ class EventReminderService
         $query = EventUsers::where('event_id', $eventId)
             ->where(function ($q) {
                 $q->whereNull('remember')->orWhere('remember', 0);
+            })
+            ->whereNotExists(function ($sub) {
+                $sub->select(DB::raw(1))
+                    ->from('watts_chats')
+                    ->whereColumn('watts_chats.event_user_id', 'event_users.id')
+                    ->whereIn('watts_chats.template_name', ['car_msg3_', 'reminder'])
+                    ->where(function ($s) {
+                        $s->whereNull('watts_chats.status')
+                          ->orWhere('watts_chats.status', '!=', 'failed');
+                    });
             });
 
         if ($target === 'confirmed') {
@@ -140,11 +185,19 @@ class EventReminderService
         $processedCount = 0;
         $acceptedCount  = 0;
         $failedCount    = 0;
+        $skippedCount   = 0;
         $totalUsersInEvent = $eventUsers->count();
 
         foreach ($eventUsers as $eventUser) {
+            if (self::hasBeenReminded($eventUser) || !self::acquireReminderLock($eventUser->id)) {
+                $skippedCount++;
+                Log::info("{$logPrefix}: تخطي EventUser ID: {$eventUser->id} - تم إرسال تذكير له مسبقاً");
+                continue;
+            }
+
             $mobile = $eventUser->mobile;
             if (empty($mobile)) {
+                self::releaseReminderLock($eventUser->id);
                 Log::warning("{$logPrefix}: رقم موبايل فارغ - EventUser ID: {$eventUser->id}");
                 continue;
             }
@@ -185,13 +238,14 @@ class EventReminderService
             if ($sent) {
                 $acceptedCount++;
             } else {
+                self::releaseReminderLock($eventUser->id);
                 $failedCount++;
             }
 
             $processedCount++;
 
             // بعد كل 20 رسالة انتظر batchDelay (إلا لو كانت آخر رسالة في الحدث)
-            if ($processedCount % 20 === 0 && $processedCount < $totalUsersInEvent) {
+            if ($batchDelay > 0 && $processedCount % 20 === 0 && $processedCount < $totalUsersInEvent) {
                 $emit('info', "⏳ تم إرسال {$processedCount} من {$totalUsersInEvent} رسالة - انتظار {$batchDelay} ثانية قبل الدفعة التالية...");
                 sleep($batchDelay);
             } elseif ($delayPerMsg > 0 && $processedCount < $totalUsersInEvent) {
@@ -199,12 +253,13 @@ class EventReminderService
             }
         }
 
-        $emit('info', "اكتمل إرسال الحدث ID: {$event->id} - إجمالي المعالج: {$processedCount} | مقبول/مرسل: {$acceptedCount} | فشل: {$failedCount}");
+        $emit('info', "اكتمل إرسال الحدث ID: {$event->id} - إجمالي المعالج: {$processedCount} | مقبول/مرسل: {$acceptedCount} | فشل: {$failedCount} | تم تخطيه: {$skippedCount}");
 
         return [
             'processed' => $processedCount,
             'accepted'  => $acceptedCount,
             'failed'    => $failedCount,
+            'skipped'   => $skippedCount,
         ];
     }
 

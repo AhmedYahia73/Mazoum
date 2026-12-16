@@ -516,6 +516,7 @@ class ApiEventsController extends Controller
                 'address' => $item->address,
                 'date' => $item->date,
                 'send_date' => $item->send_date,
+                'reminder_at' => $item->reminder_at,
                 'send_type' => $item->send_type,
                 'image' => $item->file,
                 "all_invited" => intval($all_invited_users),

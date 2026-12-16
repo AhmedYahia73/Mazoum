@@ -47,26 +47,34 @@ class RemindTomorrowEvents extends Command
 
         set_time_limit(0);
 
-        $targetDate     = $this->option('date') ?: Carbon::tomorrow()->toDateString();
+        $explicitDate   = $this->option('date');
         $targetAudience = $this->option('target') ?: 'all';
         $initialDelay   = (int) ($this->option('initial-delay') ?? 0);
         $delayPerMsg    = (int) ($this->option('delay') ?? 2);        // ثانيتان بين كل رسالة
         $batchDelay     = (int) ($this->option('batch-delay') ?? 300); // 5 دقائق بعد كل 20 رسالة
 
-        Log::info("RemindTomorrowEvents: بدء البحث عن أحداث التاريخ: {$targetDate} | الفئة المستهدفة: {$targetAudience}");
-        $this->info("RemindTomorrowEvents: بدء البحث عن أحداث التاريخ: {$targetDate} | الفئة المستهدفة: {$targetAudience}");
-
-        // جلب الأحداث بدون Global Scope (الكرون يعمل بدون مستخدم مسجّل)
-        $events = Events::withoutGlobalScopes()->where('date', $targetDate)->get();
+        if (!empty($explicitDate)) {
+            Log::info("RemindTomorrowEvents: بدء البحث اليدوي عن أحداث التاريخ: {$explicitDate} | الفئة المستهدفة: {$targetAudience}");
+            $this->info("RemindTomorrowEvents: بدء البحث اليدوي عن أحداث التاريخ: {$explicitDate} | الفئة المستهدفة: {$targetAudience}");
+            $events = Events::withoutGlobalScopes()->where('date', $explicitDate)->get();
+        } else {
+            $nowStr = Carbon::now('Africa/Cairo')->toDateTimeString();
+            Log::info("RemindTomorrowEvents: بدء فحص الأحداث المستحقة للتذكير (reminder_at <= {$nowStr}) | الفئة المستهدفة: {$targetAudience}");
+            $this->info("RemindTomorrowEvents: بدء فحص الأحداث المستحقة للتذكير (reminder_at <= {$nowStr}) | الفئة المستهدفة: {$targetAudience}");
+            $events = Events::withoutGlobalScopes()
+                ->whereNotNull('reminder_at')
+                ->where('reminder_at', '<=', $nowStr)
+                ->get();
+        }
 
         if ($events->isEmpty()) {
-            Log::info("RemindTomorrowEvents: لا توجد أحداث بتاريخ {$targetDate}");
-            $this->info("لا توجد أحداث بتاريخ {$targetDate}");
+            Log::info("RemindTomorrowEvents: لا توجد أحداث مستحقة للتذكير حالياً");
+            $this->info("لا توجد أحداث مستحقة للتذكير حالياً");
             return 0;
         }
 
-        Log::info("RemindTomorrowEvents: تم العثور على {$events->count()} حدث/أحداث بتاريخ {$targetDate}");
-        $this->info("تم العثور على {$events->count()} حدث/أحداث بتاريخ {$targetDate}");
+        Log::info("RemindTomorrowEvents: تم العثور على {$events->count()} حدث/أحداث مستحقة للتذكير");
+        $this->info("تم العثور على {$events->count()} حدث/أحداث مستحقة للتذكير");
 
         if ($initialDelay > 0) {
             Log::info("RemindTomorrowEvents: انتظار {$initialDelay} ثانية قبل بدء الإرسال...");

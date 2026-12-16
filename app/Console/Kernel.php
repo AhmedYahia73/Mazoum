@@ -30,10 +30,11 @@ class Kernel extends ConsoleKernel
             ->withoutOverlapping()
             ->appendOutputTo(storage_path('logs/cron.log'));
 
-        // تذكير المستخدمين بأحداث الغد - يعمل يومياً الساعة 4 عصراً (بتوقيت القاهرة والخليج)
+        // تذكير المستخدمين للأحداث عند حلول موعد reminder_at المحدد على الحدث - يفحص كل دقيقة بدون تداخل
         $schedule->command('events:remind-tomorrow')
-            ->dailyAt('09:00')
-            ->timezone('Africa/Cairo')
+            ->everyMinute()
+            ->withoutOverlapping()
+            ->runInBackground()
             ->appendOutputTo(storage_path('logs/cron.log'));
 
         // تذكير المستخدمين المجدول لهم موعد remeber_at عند حلول التاريخ والوقت - يفحص كل دقيقة بدون تداخل

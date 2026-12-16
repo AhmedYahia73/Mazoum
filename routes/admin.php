@@ -452,6 +452,7 @@ Route::post('send-congratulation-messages', 'EventUersController@send_congratula
 Route::post('send-apologize-message', 'EventUersController@send_apologize_message');
 
 Route::post('remember-users-to-event', 'EventUersController@remember_users_to_event');
+Route::post('events/send-reminders', 'AdminEventReminderController@send');
 
 Route::post('delete_selected_event_users', 'EventUersController@delete_selected_event_users');
 

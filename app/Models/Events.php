@@ -25,7 +25,7 @@ class Events extends Model
         'name_qr', 'number_qr', 'qr_height', 'qr_width', 'qr_x', 'qr_y', 'resend_qr',
         'image_height', 'image_width', 'text_color', 'pdf', 'country_id',
         'pdf_bottom', 'show_data_pdf', "phone_setting_id", "name", "scan_gender",
-        "send_type", "template_name", "template_type", "send_date", "congratulation_msg", "is_reply_voice", "employee_support_id",
+        "send_type", "template_name", "template_type", "send_date", "reminder_at", "congratulation_msg", "is_reply_voice", "employee_support_id",
     ];
 
     protected $attributes = [
@@ -35,6 +35,7 @@ class Events extends Model
 
     protected $casts = [
         'send_date' => 'datetime:Y-m-d H:i:s',
+        'reminder_at' => 'datetime:Y-m-d H:i:s',
         'congratulation_msg' => 'boolean',
         'is_reply_voice' => 'boolean',
     ];
@@ -50,6 +51,21 @@ class Events extends Model
         }
 
         $this->attributes['send_date'] = Carbon::parse($value)
+            ->setTimezone(config('app.timezone'))
+            ->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * Normalize incoming reminder_at to the application timezone (Africa/Cairo).
+     */
+    public function setReminderAtAttribute($value)
+    {
+        if (empty($value)) {
+            $this->attributes['reminder_at'] = null;
+            return;
+        }
+
+        $this->attributes['reminder_at'] = Carbon::parse($value)
             ->setTimezone(config('app.timezone'))
             ->format('Y-m-d H:i:s');
     }

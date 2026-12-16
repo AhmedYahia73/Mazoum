@@ -41,8 +41,34 @@ const ACK_STATUS_MAP = {
     5: 'read',
 };
 
+function unwrapMessageContent(msg) {
+    let m = msg?.message;
+    if (!m) return null;
+    if (m.ephemeralMessage?.message) m = m.ephemeralMessage.message;
+    if (m.viewOnceMessage?.message) m = m.viewOnceMessage.message;
+    if (m.viewOnceMessageV2?.message) m = m.viewOnceMessageV2.message;
+    if (m.documentWithCaptionMessage?.message) m = m.documentWithCaptionMessage.message;
+    return m;
+}
+
+function parseVcardPhone(vcard) {
+    if (!vcard || typeof vcard !== 'string') return '';
+    const waidMatch = vcard.match(/waid=([0-9]+)/i);
+    if (waidMatch) return waidMatch[1];
+    const telMatch = vcard.match(/TEL[^:]*:([^\r\n]+)/i);
+    if (telMatch) return telMatch[1].trim();
+    return '';
+}
+
+function formatContactEntry(c) {
+    const name = (c?.displayName || '').trim();
+    const phone = parseVcardPhone(c?.vcard);
+    if (name && phone) return `${name} (${phone})`;
+    return name || phone || '[contact]';
+}
+
 function getMediaInfo(msg) {
-    const m = msg?.message;
+    const m = unwrapMessageContent(msg);
     if (!m) return null;
     const node = m.imageMessage || m.videoMessage || m.audioMessage || m.documentMessage || m.stickerMessage;
     if (!node) return null;
@@ -75,7 +101,7 @@ function normalizeJid(input) {
 }
 
 function extractMessageText(msg) {
-    const m = msg?.message;
+    const m = unwrapMessageContent(msg);
     if (!m) return { type: 'unknown', body: '' };
     if (m.conversation) return { type: 'text', body: m.conversation };
     if (m.extendedTextMessage?.text) return { type: 'text', body: m.extendedTextMessage.text };
@@ -84,6 +110,19 @@ function extractMessageText(msg) {
     if (m.documentMessage) return { type: 'document', body: m.documentMessage.fileName || '[document]' };
     if (m.audioMessage) return { type: 'audio', body: '[audio]' };
     if (m.stickerMessage) return { type: 'sticker', body: '[sticker]' };
+    if (m.contactMessage) return { type: 'contact', body: formatContactEntry(m.contactMessage) };
+    if (m.contactsArrayMessage) {
+        const list = (m.contactsArrayMessage.contacts || []).map(formatContactEntry).filter(Boolean);
+        return { type: 'contacts', body: list.join(' | ') || '[contacts]' };
+    }
+    if (m.locationMessage || m.liveLocationMessage) {
+        const loc = m.locationMessage || m.liveLocationMessage;
+        const lat = loc.degreesLatitude;
+        const lng = loc.degreesLongitude;
+        const label = loc.name || loc.address || '';
+        const url = (lat !== undefined && lng !== undefined) ? `https://maps.google.com/?q=${lat},${lng}` : '';
+        return { type: 'location', body: [label, url].filter(Boolean).join(' - ') || '[location]' };
+    }
     if (m.buttonsResponseMessage) return { type: 'button', body: m.buttonsResponseMessage.selectedDisplayText || '' };
     if (m.listResponseMessage) return { type: 'interactive', body: m.listResponseMessage.title || '' };
     return { type: Object.keys(m)[0] || 'unknown', body: '' };

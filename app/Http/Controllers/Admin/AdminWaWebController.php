@@ -72,12 +72,13 @@ class AdminWaWebController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'to' => 'required|string',
-            'type' => 'sometimes|in:text,image,video,document',
+            'type' => 'sometimes|in:text,image,video,document,audio',
             'text' => 'required_if:type,text|nullable|string',
             'media_url' => 'nullable|url',
             'file' => 'nullable|file|max:25600',
             'caption' => 'nullable|string',
             'file_name' => 'nullable|string',
+            'ptt' => 'sometimes|boolean',
         ]);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
@@ -86,10 +87,14 @@ class AdminWaWebController extends Controller
         $type = $request->input('type', 'text');
         $mediaUrl = (string) $request->input('media_url', '');
         $fileName = (string) $request->input('file_name', '');
+        $mimeType = (string) $request->input('mimetype', '');
 
         if ($request->hasFile('file')) {
             $uploaded = $request->file('file');
             $ext = $uploaded->getClientOriginalExtension() ?: $uploaded->extension() ?: 'bin';
+            if ($mimeType === '') {
+                $mimeType = (string) ($uploaded->getMimeType() ?: '');
+            }
             $storedName = uniqid('wa_', true) . '.' . $ext;
             $targetDir = public_path('uploads/wa_web');
             if (!is_dir($targetDir)) {
@@ -102,7 +107,7 @@ class AdminWaWebController extends Controller
             }
         }
 
-        if (in_array($type, ['image', 'video', 'document'], true) && $mediaUrl === '') {
+        if (in_array($type, ['image', 'video', 'document', 'audio'], true) && $mediaUrl === '') {
             return response()->json([
                 'errors' => ['file' => ['Either file or media_url is required for media messages.']],
             ], 400);
@@ -115,6 +120,8 @@ class AdminWaWebController extends Controller
             'mediaUrl' => $mediaUrl,
             'caption' => $request->input('caption', ''),
             'fileName' => $fileName,
+            'mimeType' => $mimeType,
+            'ptt' => $request->boolean('ptt', true),
         ]);
 
         return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));

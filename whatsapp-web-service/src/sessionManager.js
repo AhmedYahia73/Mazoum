@@ -773,7 +773,7 @@ class SessionManager {
         return list.slice(-Math.max(1, Math.min(500, limit)));
     }
 
-    async sendMessage(sessionId, { to, type = 'text', text = '', mediaUrl = '', caption = '', fileName = '' }) {
+    async sendMessage(sessionId, { to, type = 'text', text = '', mediaUrl = '', caption = '', fileName = '', mimeType = '', ptt = true }) {
         const meta = this.sessions.get(sessionId);
         if (!meta?.sock || meta.state !== 'connected') {
             throw new Error('Session is not connected');
@@ -786,6 +786,16 @@ class SessionManager {
             content = { image: { url: mediaUrl }, caption: caption || text };
         } else if (type === 'video' && mediaUrl) {
             content = { video: { url: mediaUrl }, caption: caption || text };
+        } else if (type === 'audio' && mediaUrl) {
+            const lower = mediaUrl.toLowerCase();
+            let audioMime = mimeType;
+            if (!audioMime) {
+                if (lower.endsWith('.ogg') || lower.endsWith('.opus')) audioMime = 'audio/ogg; codecs=opus';
+                else if (lower.endsWith('.mp3')) audioMime = 'audio/mpeg';
+                else if (lower.endsWith('.webm')) audioMime = 'audio/webm';
+                else audioMime = 'audio/mp4';
+            }
+            content = { audio: { url: mediaUrl }, mimetype: audioMime, ptt: ptt !== false };
         } else if (type === 'document' && mediaUrl) {
             content = { document: { url: mediaUrl }, fileName: fileName || 'file.pdf', caption: caption || text };
         } else {

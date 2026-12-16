@@ -265,10 +265,11 @@ Content-Type: application/json
 | الحقل | النوع | مطلوب؟ | الوصف |
 | :--- | :--- | :--- | :--- |
 | `to` | string | نعم | رقم الهاتف (مثل `201034433148`) أو الـ `jid` الكامل |
-| `type` | string | لا (افتراضي `text`) | نوع الرسالة: `text` أو `image` أو `video` أو `document` |
+| `type` | string | لا (افتراضي `text`) | نوع الرسالة: `text` أو `image` أو `video` أو `audio` أو `document` |
 | `text` | string | مطلوب لو `type=text` | نص الرسالة |
-| `file` | file | مطلوب لو `type=image/video/document` (أو `media_url`) | رفع ملف مباشر (بحد أقصى 25MB) |
-| `media_url` | url | مطلوب لو `type=image/video/document` (أو `file`) | رابط مباشر للملف |
+| `file` | file | مطلوب لو `type=image/video/audio/document` (أو `media_url`) | رفع ملف مباشر (بحد أقصى 25MB) |
+| `media_url` | url | مطلوب لو `type=image/video/audio/document` (أو `file`) | رابط مباشر للملف |
+| `ptt` | boolean | لا (افتراضي `true` مع `audio`) | `true` لإرسال الصوت كـ ريكورد (Voice Note) في واتساب، أو `false` كملف صوتي |
 | `caption` | string | لا | وصف مرفق مع الصورة/الفيديو/الملف |
 | `file_name` | string | لا | اسم الملف عند إرسال `document` (يؤخذ تلقائياً من اسم الملف المرفوع إذا لم يُمرر) |
 

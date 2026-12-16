@@ -65,18 +65,13 @@ class RemindScheduledEventUsers extends Command
             })
             ->get()
             ->filter(function (EventUsers $user) {
-                // منع تكرار المحاولة كل دقيقة لنفس الموعد المجدول إذا فشلت الرسالة أو بانتظار الـ Webhook
-                $cacheKey = 'remind_scheduled_attempted_' . $user->id . '_' . $user->remeber_at;
-                if (Cache::has($cacheKey)) {
+                if (EventReminderService::hasBeenReminded($user)) {
                     return false;
                 }
 
-                $alreadyAttemptedInDb = WattsChatModel::where('event_user_id', $user->id)
-                    ->whereIn('template_name', ['car_msg3_', 'reminder'])
-                    ->where('created_at', '>=', $user->remeber_at)
-                    ->exists();
-
-                return !$alreadyAttemptedInDb;
+                // منع تكرار المحاولة كل دقيقة لنفس الموعد المجدول إذا فشلت الرسالة أو بانتظار الـ Webhook
+                $cacheKey = 'remind_scheduled_attempted_' . $user->id . '_' . $user->remeber_at;
+                return !Cache::has($cacheKey);
             });
 
         if ($scheduledUsers->isEmpty()) {
@@ -129,7 +124,7 @@ class RemindScheduledEventUsers extends Command
                         $this->info($message);
                     }
                 },
-                'reminder'
+                'car_msg3_'
             );
         }
 

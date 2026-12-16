@@ -6,13 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\Events;
 use App\Models\EventUsers;
 use App\Services\EventReminderService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 
 class AdminEventReminderController extends Controller
 {
     /**
-     * Send reminders to an explicit list of event_users IDs.
+     * Schedule (when reminder_at is provided) or immediately send reminders
+     * to an explicit list of event_users IDs.
      * Automatically skips any user who was already reminded by ANY method.
      */
     public function send(Request $request)
@@ -20,6 +23,7 @@ class AdminEventReminderController extends Controller
         $validator = Validator::make($request->all(), [
             'event_users'   => 'required|array|min:1',
             'event_users.*' => 'required|integer|exists:event_users,id',
+            'reminder_at'   => 'nullable|date',
             'template_name' => 'nullable|in:car_msg3_,reminder',
         ]);
 
@@ -46,6 +50,36 @@ class AdminEventReminderController extends Controller
             } else {
                 $eligible->push($user);
             }
+        }
+
+        // Scheduled mode: save reminder_at on eligible event_users so cron sends at that exact datetime
+        if ($request->filled('reminder_at')) {
+            $reminderAt = Carbon::parse($request->input('reminder_at'))
+                ->setTimezone(config('app.timezone'))
+                ->format('Y-m-d H:i:s');
+
+            $eligibleIds = $eligible->pluck('id')->all();
+            $scheduledCount = 0;
+
+            if (!empty($eligibleIds)) {
+                $scheduledCount = EventUsers::whereIn('id', $eligibleIds)
+                    ->update(['remeber_at' => $reminderAt]);
+
+                foreach ($eligibleIds as $uid) {
+                    Cache::forget('remind_scheduled_attempted_' . $uid . '_' . $reminderAt);
+                }
+            }
+
+            return response()->json([
+                'status'          => true,
+                'mode'            => 'scheduled',
+                'message'         => 'تم جدولة التذكير بنجاح وسيتم الإرسال في الموعد المحدد',
+                'reminder_at'     => $reminderAt,
+                'requested_count' => count($ids),
+                'scheduled_count' => $scheduledCount,
+                'skipped_count'   => count($skippedIds),
+                'skipped_ids'     => $skippedIds,
+            ], 200);
         }
 
         $totalAccepted = 0;
@@ -84,6 +118,7 @@ class AdminEventReminderController extends Controller
 
         return response()->json([
             'status'          => true,
+            'mode'            => 'immediate',
             'message'         => 'تمت معالجة إرسال التذكيرات بنجاح',
             'requested_count' => count($ids),
             'sent_count'      => $totalAccepted,

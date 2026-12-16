@@ -22,6 +22,16 @@ const ACK_STATUS_MAP = {
     5: 'read',
 };
 
+function extractPhoneFromJid(jid) {
+    if (!jid || typeof jid !== 'string') return null;
+    if (jid.endsWith('@s.whatsapp.net') || jid.endsWith('@c.us')) {
+        const user = jid.split('@')[0].split(':')[0];
+        const digits = user.replace(/[^0-9]/g, '');
+        return digits || null;
+    }
+    return null;
+}
+
 function normalizeJid(input) {
     if (!input) return '';
     if (input.includes('@')) return input;
@@ -85,18 +95,108 @@ class SessionManager {
                 name: null,
                 chats: new Map(),
                 messages: new Map(),
+                contacts: new Map(),
+                lidToPhone: new Map(),
             });
         }
         return this.sessions.get(sessionId);
     }
 
+    isPlaceholderName(name, jid, phone) {
+        if (!name) return true;
+        const jidUser = jid ? jid.split('@')[0].split(':')[0] : '';
+        return name === jidUser || (phone && name === phone);
+    }
+
+    recordContact(meta, contact) {
+        if (!contact) return;
+        const id = contact.id || null;
+        const lid = contact.lid || (id && id.endsWith('@lid') ? id : null);
+        const pnJid = contact.pnJid || (typeof contact.phoneNumber === 'string' && contact.phoneNumber.includes('@') ? contact.phoneNumber : null);
+        const rawPhoneDigits = typeof contact.phoneNumber === 'string' && !contact.phoneNumber.includes('@')
+            ? contact.phoneNumber.replace(/[^0-9]/g, '')
+            : null;
+
+        const phone = extractPhoneFromJid(id)
+            || extractPhoneFromJid(pnJid)
+            || (rawPhoneDigits || null);
+
+        if (lid && phone) {
+            meta.lidToPhone.set(lid, phone);
+        }
+
+        const keys = [id, lid, pnJid, phone ? `${phone}@s.whatsapp.net` : null].filter(Boolean);
+        for (const key of keys) {
+            const prev = meta.contacts.get(key) || {};
+            meta.contacts.set(key, {
+                name: contact.name || prev.name || null,
+                notify: contact.notify || prev.notify || null,
+                verifiedName: contact.verifiedName || prev.verifiedName || null,
+                phone: phone || prev.phone || null,
+            });
+        }
+
+        for (const key of keys) {
+            const existingChat = meta.chats.get(key);
+            if (!existingChat) continue;
+            const contactInfo = meta.contacts.get(key);
+            const bestName = contactInfo?.name || contactInfo?.verifiedName || contactInfo?.notify || null;
+            if (phone && !existingChat.phone) {
+                existingChat.phone = phone;
+            }
+            if (bestName && (this.isPlaceholderName(existingChat.name, key, existingChat.phone) || contactInfo?.name)) {
+                existingChat.name = bestName;
+            }
+        }
+    }
+
+    resolvePhone(meta, jid, pnJid = null) {
+        if (!jid) return null;
+        const direct = extractPhoneFromJid(jid) || extractPhoneFromJid(pnJid);
+        if (direct) return direct;
+        if (meta.lidToPhone.has(jid)) return meta.lidToPhone.get(jid);
+        const contact = meta.contacts.get(jid);
+        if (contact?.phone) return contact.phone;
+        return null;
+    }
+
     upsertChat(meta, chat) {
-        if (!chat?.id) return;
-        const existing = meta.chats.get(chat.id) || {};
-        meta.chats.set(chat.id, {
-            jid: chat.id,
-            phone: chat.id.split('@')[0],
-            name: chat.name || chat.notify || existing.name || chat.id.split('@')[0],
+        if (!chat?.id || chat.id === 'status@broadcast') return;
+        const jid = chat.id;
+        const existing = meta.chats.get(jid) || {};
+
+        let phone = this.resolvePhone(meta, jid, chat.pnJid);
+        if (!phone && existing.phone && existing.phone !== jid.split('@')[0]) {
+            phone = existing.phone;
+        }
+        if (jid.endsWith('@lid') && phone && chat.pnJid) {
+            meta.lidToPhone.set(jid, phone);
+        }
+
+        const contact = meta.contacts.get(jid)
+            || (phone ? meta.contacts.get(`${phone}@s.whatsapp.net`) : null);
+
+        const candidateName = chat.name
+            || chat.subject
+            || chat.verifiedName
+            || chat.notify
+            || contact?.name
+            || contact?.verifiedName
+            || contact?.notify
+            || null;
+
+        let name = existing.name || null;
+        if (this.isPlaceholderName(name, jid, phone)) {
+            name = null;
+        }
+        if (candidateName && (!name || chat.name || contact?.name)) {
+            name = candidateName;
+        }
+
+        meta.chats.set(jid, {
+            jid,
+            phone: phone || null,
+            name: name || null,
             unread_count: chat.unreadCount ?? existing.unread_count ?? 0,
             last_message: chat.last_message ?? existing.last_message ?? null,
             last_message_at: chat.conversationTimestamp
@@ -109,16 +209,46 @@ class SessionManager {
         const jid = rawMsg?.key?.remoteJid;
         if (!jid || jid === 'status@broadcast') return null;
 
+        if (jid.endsWith('@lid') && rawMsg?.key?.remoteJidAlt) {
+            const altPhone = extractPhoneFromJid(rawMsg.key.remoteJidAlt);
+            if (altPhone) meta.lidToPhone.set(jid, altPhone);
+        }
+        const participant = rawMsg?.key?.participant;
+        if (participant && participant.endsWith('@lid') && rawMsg?.key?.participantAlt) {
+            const altPartPhone = extractPhoneFromJid(rawMsg.key.participantAlt);
+            if (altPartPhone) meta.lidToPhone.set(participant, altPartPhone);
+        }
+
+        const senderJid = participant || jid;
+        const senderPhone = this.resolvePhone(meta, senderJid, rawMsg?.key?.remoteJidAlt || rawMsg?.key?.participantAlt);
+
         const { type, body } = extractMessageText(rawMsg);
         const timestamp = rawMsg.messageTimestamp ? Number(rawMsg.messageTimestamp) : Math.floor(Date.now() / 1000);
+        const fromMe = Boolean(rawMsg.key.fromMe);
+        const chatPushName = !fromMe && rawMsg.pushName ? rawMsg.pushName : null;
+
+        if (chatPushName) {
+            this.recordContact(meta, { id: senderJid, notify: chatPushName, pnJid: rawMsg?.key?.remoteJidAlt });
+        }
+
+        this.upsertChat(meta, {
+            id: jid,
+            pnJid: rawMsg?.key?.remoteJidAlt || null,
+            notify: chatPushName,
+            last_message: body,
+            conversationTimestamp: timestamp,
+        });
+
+        const updatedChat = meta.chats.get(jid);
         const formatted = {
             message_id: rawMsg.key.id,
             jid,
-            from_me: Boolean(rawMsg.key.fromMe),
-            sender_phone: (rawMsg.key.participant || jid).split('@')[0],
+            from_me: fromMe,
+            sender_phone: senderPhone,
+            chat_name: updatedChat?.name || chatPushName || null,
             message_type: type,
             body,
-            status: rawMsg.key.fromMe ? (ACK_STATUS_MAP[rawMsg.status] || 'sent') : 'received',
+            status: fromMe ? (ACK_STATUS_MAP[rawMsg.status] || 'sent') : 'received',
             timestamp,
         };
 
@@ -133,13 +263,6 @@ class SessionManager {
             list.push(formatted);
             if (list.length > 500) list.shift();
         }
-
-        this.upsertChat(meta, {
-            id: jid,
-            name: rawMsg.pushName,
-            last_message: body,
-            conversationTimestamp: timestamp,
-        });
 
         return formatted;
     }
@@ -215,7 +338,10 @@ class SessionManager {
             }
         });
 
-        sock.ev.on('messaging-history.set', ({ chats, messages }) => {
+        sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
+            if (Array.isArray(contacts)) {
+                contacts.forEach((c) => this.recordContact(meta, c));
+            }
             if (Array.isArray(chats)) {
                 chats.forEach((c) => this.upsertChat(meta, c));
             }
@@ -227,8 +353,25 @@ class SessionManager {
             });
         });
 
+        sock.ev.on('contacts.upsert', (contacts) => {
+            if (Array.isArray(contacts)) {
+                contacts.forEach((c) => this.recordContact(meta, c));
+            }
+        });
+
+        sock.ev.on('contacts.update', (updates) => {
+            if (Array.isArray(updates)) {
+                updates.forEach((c) => this.recordContact(meta, c));
+            }
+        });
+
         sock.ev.on('chats.upsert', (chats) => {
             chats.forEach((c) => this.upsertChat(meta, c));
+            this.emitEvent(sessionId, 'chats.upsert', { chats: Array.from(meta.chats.values()) });
+        });
+
+        sock.ev.on('chats.update', (updates) => {
+            updates.forEach((c) => this.upsertChat(meta, c));
             this.emitEvent(sessionId, 'chats.upsert', { chats: Array.from(meta.chats.values()) });
         });
 
@@ -295,8 +438,31 @@ class SessionManager {
         return { session_key: sessionId, state: 'disconnected' };
     }
 
-    getChats(sessionId) {
+    async getChats(sessionId) {
         const meta = this.getOrCreateMeta(sessionId);
+        const lidMapping = meta.sock?.signalRepository?.lidMapping;
+
+        if (lidMapping && typeof lidMapping.getPNForLID === 'function') {
+            for (const chat of meta.chats.values()) {
+                if (!chat.phone && chat.jid.endsWith('@lid')) {
+                    try {
+                        const pnJid = await lidMapping.getPNForLID(chat.jid);
+                        const phone = extractPhoneFromJid(pnJid);
+                        if (phone) {
+                            meta.lidToPhone.set(chat.jid, phone);
+                            chat.phone = phone;
+                            const pnContact = meta.contacts.get(`${phone}@s.whatsapp.net`);
+                            if (!chat.name && pnContact) {
+                                chat.name = pnContact.name || pnContact.verifiedName || pnContact.notify || null;
+                            }
+                        }
+                    } catch (_) {
+                        // Ignore lookup failure for unmapped LIDs
+                    }
+                }
+            }
+        }
+
         return Array.from(meta.chats.values()).sort(
             (a, b) => (b.last_message_at || 0) - (a.last_message_at || 0)
         );

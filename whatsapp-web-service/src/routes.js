@@ -36,8 +36,13 @@ module.exports = function createRouter(sessionManager) {
         }
     });
 
-    router.get('/sessions/:sessionId/chats', (req, res) => {
-        res.json({ status: true, data: sessionManager.getChats(req.params.sessionId) });
+    router.get('/sessions/:sessionId/chats', async (req, res) => {
+        try {
+            const data = await sessionManager.getChats(req.params.sessionId);
+            res.json({ status: true, data });
+        } catch (err) {
+            res.status(500).json({ status: false, message: err.message });
+        }
     });
 
     router.get('/sessions/:sessionId/chats/:jid/messages', (req, res) => {

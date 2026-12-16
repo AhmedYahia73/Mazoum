@@ -103,21 +103,7 @@ class WaWebService
 
         if ($response->successful() && !empty($body['data']) && is_array($body['data'])) {
             foreach ($body['data'] as $chatItem) {
-                if (empty($chatItem['jid'])) {
-                    continue;
-                }
-                WaWebChat::updateOrCreate(
-                    ['wa_web_session_id' => $session->id, 'jid' => $chatItem['jid']],
-                    [
-                        'phone' => $chatItem['phone'] ?? explode('@', $chatItem['jid'])[0],
-                        'name' => $chatItem['name'] ?? null,
-                        'unread_count' => (int) ($chatItem['unread_count'] ?? 0),
-                        'last_message' => $chatItem['last_message'] ?? null,
-                        'last_message_at' => !empty($chatItem['last_message_at'])
-                            ? Carbon::createFromTimestamp((int) $chatItem['last_message_at'])
-                            : null,
-                    ]
-                );
+                self::upsertChatRecord($session, $chatItem);
             }
         }
 
@@ -217,21 +203,7 @@ class WaWebService
             ]);
         } elseif ($event === 'chats.upsert' && !empty($payload['chats'])) {
             foreach ($payload['chats'] as $chatItem) {
-                if (empty($chatItem['jid'])) {
-                    continue;
-                }
-                WaWebChat::updateOrCreate(
-                    ['wa_web_session_id' => $session->id, 'jid' => $chatItem['jid']],
-                    [
-                        'phone' => $chatItem['phone'] ?? explode('@', $chatItem['jid'])[0],
-                        'name' => $chatItem['name'] ?? null,
-                        'unread_count' => (int) ($chatItem['unread_count'] ?? 0),
-                        'last_message' => $chatItem['last_message'] ?? null,
-                        'last_message_at' => !empty($chatItem['last_message_at'])
-                            ? Carbon::createFromTimestamp((int) $chatItem['last_message_at'])
-                            : null,
-                    ]
-                );
+                self::upsertChatRecord($session, $chatItem);
             }
         } elseif ($event === 'messages.upsert' && !empty($payload['messages'])) {
             foreach ($payload['messages'] as $msg) {
@@ -249,6 +221,67 @@ class WaWebService
         }
     }
 
+    private static function extractPhoneFromJid(string $jid): ?string
+    {
+        if (str_ends_with($jid, '@s.whatsapp.net') || str_ends_with($jid, '@c.us')) {
+            $user = explode(':', explode('@', $jid)[0])[0];
+            $digits = preg_replace('/[^0-9]/', '', $user);
+            return $digits !== '' ? $digits : null;
+        }
+        return null;
+    }
+
+    private static function isPlaceholderValue(?string $value, string $jid): bool
+    {
+        if ($value === null || $value === '') {
+            return true;
+        }
+        $jidUser = explode(':', explode('@', $jid)[0])[0];
+        return $value === $jidUser;
+    }
+
+    private static function upsertChatRecord(WaWebSession $session, array $chatItem): void
+    {
+        if (empty($chatItem['jid'])) {
+            return;
+        }
+
+        $jid = $chatItem['jid'];
+        $chat = WaWebChat::firstOrNew([
+            'wa_web_session_id' => $session->id,
+            'jid' => $jid,
+        ]);
+
+        $incomingPhone = !empty($chatItem['phone']) ? (string) $chatItem['phone'] : self::extractPhoneFromJid($jid);
+        if (!str_ends_with($jid, '@s.whatsapp.net') && !str_ends_with($jid, '@c.us') && self::isPlaceholderValue($incomingPhone, $jid)) {
+            $incomingPhone = null;
+        }
+
+        $existingPhone = $chat->phone;
+        if (!str_ends_with($jid, '@s.whatsapp.net') && !str_ends_with($jid, '@c.us') && self::isPlaceholderValue($existingPhone, $jid)) {
+            $existingPhone = null;
+        }
+
+        $incomingName = !empty($chatItem['name']) ? (string) $chatItem['name'] : null;
+        if (self::isPlaceholderValue($incomingName, $jid)) {
+            $incomingName = null;
+        }
+
+        $existingName = $chat->name;
+        if (self::isPlaceholderValue($existingName, $jid)) {
+            $existingName = null;
+        }
+
+        $chat->phone = $incomingPhone ?? $existingPhone;
+        $chat->name = $incomingName ?? $existingName;
+        $chat->unread_count = (int) ($chatItem['unread_count'] ?? $chat->unread_count ?? 0);
+        $chat->last_message = $chatItem['last_message'] ?? $chat->last_message;
+        $chat->last_message_at = !empty($chatItem['last_message_at'])
+            ? Carbon::createFromTimestamp((int) $chatItem['last_message_at'])
+            : $chat->last_message_at;
+        $chat->save();
+    }
+
     private static function persistMessage(WaWebSession $session, array $msg): void
     {
         $jid = $msg['jid'] ?? null;
@@ -261,15 +294,37 @@ class WaWebService
             ? Carbon::createFromTimestamp((int) $msg['timestamp'])
             : Carbon::now();
 
+        $directPhone = self::extractPhoneFromJid($jid);
+        $senderPhone = !empty($msg['sender_phone']) ? (string) $msg['sender_phone'] : $directPhone;
+        if (!str_ends_with($jid, '@s.whatsapp.net') && !str_ends_with($jid, '@c.us') && self::isPlaceholderValue($senderPhone, $jid)) {
+            $senderPhone = null;
+        }
+
+        $chatName = !empty($msg['chat_name']) && !self::isPlaceholderValue((string) $msg['chat_name'], $jid)
+            ? (string) $msg['chat_name']
+            : null;
+
         $chat = WaWebChat::firstOrCreate(
             ['wa_web_session_id' => $session->id, 'jid' => $jid],
-            ['phone' => explode('@', $jid)[0], 'name' => explode('@', $jid)[0]]
+            ['phone' => $directPhone ?? (empty($msg['from_me']) ? $senderPhone : null), 'name' => $chatName]
         );
 
-        $chat->update([
+        $chatUpdates = [
             'last_message' => $msg['body'] ?? $chat->last_message,
             'last_message_at' => $timestamp,
-        ]);
+        ];
+
+        if (!str_ends_with($jid, '@s.whatsapp.net') && !str_ends_with($jid, '@c.us') && self::isPlaceholderValue($chat->phone, $jid)) {
+            $chatUpdates['phone'] = $senderPhone && empty($msg['from_me']) && !str_ends_with($jid, '@g.us') ? $senderPhone : null;
+        } elseif ($chat->phone === null && $directPhone !== null) {
+            $chatUpdates['phone'] = $directPhone;
+        }
+
+        if (self::isPlaceholderValue($chat->name, $jid)) {
+            $chatUpdates['name'] = $chatName;
+        }
+
+        $chat->update($chatUpdates);
 
         WaWebMessage::updateOrCreate(
             ['wa_web_session_id' => $session->id, 'message_id' => $messageId],
@@ -277,7 +332,7 @@ class WaWebService
                 'wa_web_chat_id' => $chat->id,
                 'jid' => $jid,
                 'from_me' => (bool) ($msg['from_me'] ?? false),
-                'sender_phone' => $msg['sender_phone'] ?? explode('@', $jid)[0],
+                'sender_phone' => $senderPhone,
                 'message_type' => $msg['message_type'] ?? 'text',
                 'body' => $msg['body'] ?? '',
                 'media_url' => $msg['media_url'] ?? null,

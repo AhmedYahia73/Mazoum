@@ -3,13 +3,21 @@ const fs = require('fs');
 const axios = require('axios');
 const pino = require('pino');
 const QRCode = require('qrcode');
-const {
-    default: makeWASocket,
-    useMultiFileAuthState,
-    DisconnectReason,
-    fetchLatestBaileysVersion,
-} = require('@whiskeysockets/baileys');
 const config = require('./config');
+
+// Baileys v7 is ESM-only; load it lazily from this CommonJS module.
+let baileysPromise = null;
+function loadBaileys() {
+    if (!baileysPromise) {
+        baileysPromise = import('baileys').then((mod) => ({
+            makeWASocket: mod.default?.default || mod.default || mod.makeWASocket,
+            useMultiFileAuthState: mod.useMultiFileAuthState,
+            DisconnectReason: mod.DisconnectReason,
+            fetchLatestBaileysVersion: mod.fetchLatestBaileysVersion,
+        }));
+    }
+    return baileysPromise;
+}
 
 const logger = pino({ level: 'warn' });
 
@@ -359,6 +367,12 @@ class SessionManager {
         }
 
         meta.state = 'connecting';
+        const {
+            makeWASocket,
+            useMultiFileAuthState,
+            DisconnectReason,
+            fetchLatestBaileysVersion,
+        } = await loadBaileys();
         const authDir = this.getSessionAuthDir(sessionId);
         const { state, saveCreds } = await useMultiFileAuthState(authDir);
         const { version } = await fetchLatestBaileysVersion();
@@ -402,6 +416,15 @@ class SessionManager {
                     phone: meta.phone,
                     name: meta.name,
                 });
+
+                // Re-download address-book contacts (names + LID/PN pairs) once per process.
+                if (!meta.appStateSynced) {
+                    meta.appStateSynced = true;
+                    setTimeout(() => {
+                        sock.resyncAppState(['critical_unblock_low', 'regular_high', 'regular_low'], true)
+                            .catch((err) => console.error(`[resyncAppState][${sessionId}]:`, err.message));
+                    }, 5000);
+                }
             }
 
             if (connection === 'close') {
@@ -424,7 +447,24 @@ class SessionManager {
             }
         });
 
-        sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
+        sock.ev.on('lid-mapping.update', (update) => {
+            const list = Array.isArray(update) ? update : [update];
+            for (const item of list) {
+                const phone = extractPhoneFromJid(item?.pn);
+                if (item?.lid && phone) {
+                    this.recordContact(meta, { id: item.lid, lid: item.lid, phoneNumber: item.pn });
+                }
+            }
+        });
+
+        sock.ev.on('messaging-history.set', ({ chats, contacts, messages, lidPnMappings }) => {
+            if (Array.isArray(lidPnMappings)) {
+                lidPnMappings.forEach((m) => {
+                    if (m?.lid && m?.pn) {
+                        this.recordContact(meta, { id: m.lid, lid: m.lid, phoneNumber: m.pn });
+                    }
+                });
+            }
             if (Array.isArray(contacts)) {
                 contacts.forEach((c) => this.recordContact(meta, c));
             }
@@ -578,15 +618,6 @@ class SessionManager {
 
     async getChats(sessionId, knownJids = []) {
         const meta = this.getOrCreateMeta(sessionId);
-
-        if (meta.sock && meta.state === 'connected' && !meta.appStateSynced && meta.contacts.size === 0) {
-            meta.appStateSynced = true;
-            try {
-                await meta.sock.resyncAppState(['critical_unblock_low'], true);
-            } catch (_) {
-                // Ignore if app state sync is unavailable
-            }
-        }
 
         for (const jid of knownJids) {
             if (jid && !meta.chats.has(jid)) {

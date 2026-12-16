@@ -31,6 +31,7 @@ Route::prefix('wa_web')->group(function () {
     Route::get('sessions/{sessionKey}/chats', 'AdminWaWebController@chats');
     Route::get('sessions/{sessionKey}/chats/{jid}/messages', 'AdminWaWebController@messages');
     Route::post('sessions/{sessionKey}/messages/send', 'AdminWaWebController@send');
+    Route::post('sessions/{sessionKey}/calls/link', 'AdminWaWebController@callLink');
     Route::post('sessions/{sessionKey}/calls/reject', 'AdminWaWebController@rejectCall');
 });
 

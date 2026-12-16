@@ -779,6 +779,35 @@ class SessionManager {
         return { ok: true };
     }
 
+    async createCallLink(sessionId, { to = '', type = 'audio', message = '', send = true } = {}) {
+        const meta = this.sessions.get(sessionId);
+        if (!meta?.sock || meta.state !== 'connected') {
+            throw new Error('Session is not connected');
+        }
+        const media = type === 'video' ? 'video' : 'audio';
+
+        const token = await meta.sock.createCallLink(media);
+        if (!token) {
+            throw new Error('WhatsApp did not return a call link token');
+        }
+        const link = `https://call.whatsapp.com/${media === 'video' ? 'video' : 'voice'}/${token}`;
+
+        let sentMessage = null;
+        if (send && to) {
+            const text = message ? `${message}\n${link}` : link;
+            sentMessage = await this.sendMessage(sessionId, { to, type: 'text', text });
+        }
+
+        return {
+            session_key: sessionId,
+            type: media,
+            token,
+            link,
+            to: to ? normalizeJid(to) : null,
+            message: sentMessage,
+        };
+    }
+
     async rejectCall(sessionId, callId, callFrom) {
         const meta = this.sessions.get(sessionId);
         if (!meta?.sock || meta.state !== 'connected') {

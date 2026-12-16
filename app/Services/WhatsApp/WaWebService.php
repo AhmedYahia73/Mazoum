@@ -212,6 +212,23 @@ class WaWebService
         ];
     }
 
+    public static function createCallLink(string $sessionKey, array $payload): array
+    {
+        $session = WaWebSession::where('session_key', $sessionKey)->firstOrFail();
+        $response = self::client()->timeout(30)->post(self::baseUrl() . "/sessions/{$sessionKey}/calls/link", $payload);
+        $body = $response->json() ?? [];
+
+        if ($response->successful() && !empty($body['data']['message']) && is_array($body['data']['message'])) {
+            self::persistMessage($session, $body['data']['message']);
+        }
+
+        return [
+            'status' => $response->successful(),
+            'http_code' => $response->status(),
+            'data' => $body['data'] ?? $body,
+        ];
+    }
+
     public static function rejectCall(string $sessionKey, string $callId, string $callFrom): array
     {
         WaWebSession::where('session_key', $sessionKey)->firstOrFail();

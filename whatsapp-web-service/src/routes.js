@@ -96,6 +96,16 @@ module.exports = function createRouter(sessionManager) {
         }
     });
 
+    router.post('/sessions/:sessionId/calls/link', async (req, res) => {
+        try {
+            const { to = '', type = 'audio', message = '', send = true } = req.body || {};
+            const data = await sessionManager.createCallLink(req.params.sessionId, { to, type, message, send });
+            res.json({ status: true, data });
+        } catch (err) {
+            res.status(400).json({ status: false, message: err.message });
+        }
+    });
+
     router.post('/sessions/:sessionId/calls/reject', async (req, res) => {
         try {
             const { call_id, call_from } = req.body;

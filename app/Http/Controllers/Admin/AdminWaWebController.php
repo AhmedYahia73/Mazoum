@@ -94,6 +94,31 @@ class AdminWaWebController extends Controller
         return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));
     }
 
+    public function callLink(Request $request, $sessionKey)
+    {
+        $validator = Validator::make($request->all(), [
+            'to' => 'nullable|string|max:150',
+            'type' => 'sometimes|in:audio,video',
+            'message' => 'nullable|string|max:1000',
+            'send' => 'sometimes|boolean',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['errors' => $validator->errors()], 400);
+        }
+        if ($request->boolean('send', true) && !$request->filled('to')) {
+            return response()->json(['errors' => ['to' => ['The to field is required when send is true.']]], 400);
+        }
+
+        $result = WaWebService::createCallLink($sessionKey, [
+            'to' => (string) $request->input('to', ''),
+            'type' => $request->input('type', 'audio'),
+            'message' => (string) $request->input('message', ''),
+            'send' => $request->boolean('send', true),
+        ]);
+
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 400));
+    }
+
     public function rejectCall(Request $request, $sessionKey)
     {
         $validator = Validator::make($request->all(), [

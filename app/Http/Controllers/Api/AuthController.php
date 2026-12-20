@@ -96,10 +96,15 @@ class AuthController extends Controller
                 $fcm_token = null;
             }
 
+            $voip_token = $request->filled('voip_token')
+                ? trim((string) $request->voip_token)
+                : null;
+
             $data['name'] = $request->name;
             $data['mobile_code'] = $request->mobile_code;
             $data['mobile'] = $request->mobile;
             $data['device_token'] = $fcm_token;
+            $data['voip_token'] = $voip_token;
             $data['password'] = Hash::make($request->password);
           	$data['pass'] = $request->password;
             $data['status'] = 1;
@@ -244,6 +249,9 @@ class AuthController extends Controller
 
                           $user->update([
                               'device_token' => $request->fcm_token,
+                              'voip_token' => $request->filled('voip_token')
+                                  ? trim((string) $request->voip_token)
+                                  : null,
                           ]);
 
                           if($user->token == null) {
@@ -770,7 +778,10 @@ class AuthController extends Controller
 
             if ($user != null) {
 
-                $user->update(['token' => null]);
+                $user->update([
+                    'token' => null,
+                    'voip_token' => null,
+                ]);
 
                 if ($lang == 'en') {
                     return $this->returnSuccessMessage('logout successfully');

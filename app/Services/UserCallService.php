@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Events\UserCallEvent;
+use App\Jobs\SendVoipPushJob;
+use App\Models\Admin;
 use App\Models\User;
 use App\Models\UserCall;
 use App\Services\Agora\AgoraService;
@@ -68,6 +70,7 @@ class UserCallService
                 UserCallEvent::dispatch($call->user_id, UserCall::STATUS_MISSED, [
                     'channel_name' => $call->channel_name,
                 ]);
+                $this->dispatchStopRingingVoipPush($call, UserCall::STATUS_MISSED);
             }
         }
 
@@ -78,6 +81,7 @@ class UserCallService
             ->get();
 
         foreach ($expiredCalls as $call) {
+            $wasRinging = $call->status === UserCall::STATUS_RINGING;
             $updated = UserCall::where('id', $call->id)
                 ->whereIn('status', [UserCall::STATUS_RINGING, UserCall::STATUS_ACCEPTED])
                 ->update([
@@ -90,6 +94,9 @@ class UserCallService
                 UserCallEvent::dispatch($call->user_id, UserCall::STATUS_ENDED, [
                     'channel_name' => $call->channel_name,
                 ]);
+                if ($wasRinging) {
+                    $this->dispatchStopRingingVoipPush($call, UserCall::STATUS_ENDED);
+                }
             }
         }
     }
@@ -213,6 +220,7 @@ class UserCallService
     {
         $call = $this->findAuthorizedCall($actor, $channelName);
         $identity = UserChatFormatter::resolveActorIdentity($actor);
+        $wasRinging = $call->status === UserCall::STATUS_RINGING;
 
         $transitioned = DB::transaction(function () use ($call, $reason, $identity) {
             return UserCall::where('id', $call->id)
@@ -230,6 +238,23 @@ class UserCallService
             UserCallEvent::dispatch($call->user_id, $reason, [
                 'channel_name' => $call->channel_name,
             ]);
+
+            $endedByCustomer = !$identity['is_admin_side']
+                && in_array($reason, [UserCall::STATUS_REJECTED, UserCall::STATUS_ENDED], true);
+
+            if ($wasRinging && !$endedByCustomer) {
+                $stopAction = in_array($reason, [
+                    UserCall::STATUS_CANCELLED,
+                    UserCall::STATUS_MISSED,
+                    UserCall::STATUS_ENDED,
+                ], true) ? $reason : UserCall::STATUS_CANCELLED;
+
+                $callerName = $identity['is_admin_side'] && !empty($actor->name)
+                    ? $actor->name
+                    : null;
+
+                $this->dispatchStopRingingVoipPush($call, $stopAction, $callerName);
+            }
         }
 
         $call->refresh();
@@ -268,6 +293,8 @@ class UserCallService
      */
     protected function closeExpiredCall(UserCall $call): void
     {
+        $wasRinging = $call->status === UserCall::STATUS_RINGING;
+
         $updated = UserCall::where('id', $call->id)
             ->whereIn('status', [UserCall::STATUS_RINGING, UserCall::STATUS_ACCEPTED])
             ->update([
@@ -280,6 +307,9 @@ class UserCallService
             UserCallEvent::dispatch($call->user_id, UserCall::STATUS_ENDED, [
                 'channel_name' => $call->channel_name,
             ]);
+            if ($wasRinging) {
+                $this->dispatchStopRingingVoipPush($call, UserCall::STATUS_ENDED);
+            }
         }
     }
 
@@ -296,12 +326,30 @@ class UserCallService
     }
 
     /**
-     * Send an incoming call push notification via Firebase to the target user's device_token.
+     * Route incoming call push per device:
+     * - iOS with voip_token: send APNs VoIP push only (never send FCM you_have_call).
+     * - iOS without voip_token or Android: keep sending FCM you_have_call.
      */
     protected function sendIncomingCallNotification(int $targetUserId, string $callType, string $callerName, string $channelName): void
     {
-        $user = User::select(['id', 'device_token'])->find($targetUserId);
-        if (!$user || empty($user->device_token)) {
+        $user = User::select(['id', 'device_token', 'voip_token'])->find($targetUserId);
+        if (!$user) {
+            return;
+        }
+
+        if (!empty($user->voip_token)) {
+            SendVoipPushJob::dispatch(
+                $user->id,
+                $user->voip_token,
+                'incoming',
+                $channelName,
+                $callerName,
+                $callType
+            );
+            return;
+        }
+
+        if (empty($user->device_token)) {
             return;
         }
 
@@ -319,5 +367,51 @@ class UserCallService
                 'ttl'      => '60s',
             ]
         );
+    }
+
+    /**
+     * Dispatch a stop-ringing VoIP push when an admin-initiated call stops ringing before answer.
+     */
+    protected function dispatchStopRingingVoipPush(UserCall $call, string $action, ?string $callerName = null): void
+    {
+        if (!in_array($call->caller_type, ['admin', 'employee'], true)) {
+            return;
+        }
+
+        $user = User::select(['id', 'voip_token'])->find($call->user_id);
+        if (!$user || empty($user->voip_token)) {
+            return;
+        }
+
+        $resolvedCallerName = $callerName ?: $this->resolveCallerName($call);
+
+        SendVoipPushJob::dispatch(
+            $user->id,
+            $user->voip_token,
+            $action,
+            $call->channel_name,
+            $resolvedCallerName,
+            $call->call_type ?: 'voice'
+        );
+    }
+
+    /**
+     * Resolve caller display name for a call record.
+     */
+    protected function resolveCallerName(UserCall $call): string
+    {
+        if ($call->caller_type === 'admin' && $call->caller_id) {
+            $name = Admin::where('id', $call->caller_id)->value('name');
+            if (!empty($name)) {
+                return (string) $name;
+            }
+        } elseif ($call->caller_type === 'employee' && $call->caller_id) {
+            $name = User::where('id', $call->caller_id)->value('name');
+            if (!empty($name)) {
+                return (string) $name;
+            }
+        }
+
+        return 'الدعم الفني';
     }
 }

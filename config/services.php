@@ -39,6 +39,15 @@ return [
         'credentials' => env('FIREBASE_CREDENTIALS'),
     ],
 
+    'apns' => [
+        'key_id' => env('APNS_KEY_ID'),
+        'team_id' => env('APNS_TEAM_ID'),
+        'bundle_id' => env('APNS_BUNDLE_ID'),
+        'private_key_path' => env('APNS_PRIVATE_KEY_PATH'),
+        'private_key_base64' => env('APNS_PRIVATE_KEY_BASE64'),
+        'production' => filter_var(env('APNS_PRODUCTION', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
     'wa_web' => [
         'url' => env('WA_WEB_SERVICE_URL', 'http://127.0.0.1:3001'),
         'secret' => env('WA_WEB_SERVICE_SECRET', ''),

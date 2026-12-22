@@ -961,7 +961,7 @@ class ApiEventsController extends Controller
      * type: all_invited_users | invitations_not_sent_users | confirmed_invitatios_users
      *       scaned_qr_users | apologized_invitatios_users | failed_invitatios_users
      *       enterd_events | non_attendance_users | send_Qr | confirm_web_users
-     *       scan_enterd_events | not_scan_enterd_events
+     *       scan_enterd_events | not_scan_enterd_events | remember_users | failed_users
      */
 
     public function event_users_list(Request $request, $id, $type)
@@ -1051,6 +1051,11 @@ class ApiEventsController extends Controller
                     ->orWhere('status', "!=", 'hold')
                     ->orWhereNotNull('is_sent'); 
                 });
+                break;
+
+            case 'failed_users':
+                $query = EventUsers::where('event_id', $Item->id)
+                    ->where('status', 'failed');
                 break;
 
             case 'send_Qr':
@@ -1165,7 +1170,7 @@ class ApiEventsController extends Controller
             $type == "confirmed_invitatios_users" ||$type == "scaned_qr_users" ||
             $type == "apologized_invitatios_users" ||$type == "failed_invitatios_users" ||
             $type == "send_Qr" ||$type == "confirm_web_users" || $type == "non_attendance_users" ||
-            $type == "remember_users"){
+            $type == "remember_users" || $type == "failed_users"){
             $query = !$user_status ? $query->where("user_id", $user_id): 
             $query->where(function($query) use($user_id){
                 $query->whereNull("user_id")
@@ -1279,6 +1284,14 @@ class ApiEventsController extends Controller
                 ->orWhere("user_id", $user_id);
             })
             ->sum('users_count');
+        $failed_users = EventUsers::where('event_id', $Item->id)
+            ->where('status', 'failed');
+            $failed_users = !$user_status ? $failed_users->where("user_id", $user_id)->sum('users_count'): 
+            $failed_users->where(function($query) use($user_id){
+                $query->whereNull("user_id")
+                ->orWhere("user_id", $user_id);
+            })
+            ->sum('users_count');
         $send_Qr = EventUsers::where('event_id', $Item->id)
             ->where('qr_sent', 'yes');
             $send_Qr = !$user_status ? $send_Qr->where("user_id", $user_id)->sum('accept_count'): 
@@ -1333,6 +1346,7 @@ class ApiEventsController extends Controller
             "scaned_qr_users" => intval($scaned_qr_users), 
             "apologized_invitatios_users" => intval($apologized_invitatios_users), 
             "failed_invitatios_users" => intval($failed_invitatios_users), 
+            "failed_users" => intval($failed_users),
             "send_Qr" => intval($send_Qr), 
             "confirm_web_users" => intval($confirm_web_users), 
             "non_attendance_users" => intval($non_attendance_users), 

@@ -190,6 +190,10 @@ Route::post('pricing/multi_delete', 'PricingController@multi_delete');
 Route::get('redeem_points', 'RedeemPointController@index')->name('admin.redeem_points.index');
 Route::post('redeem_points', 'RedeemPointController@upsert')->name('admin.redeem_points.upsert');
 
+// Point Settings
+Route::get('point_settings', 'PointSettingController@index')->name('admin.point_settings.index');
+Route::post('point_settings', 'PointSettingController@upsert')->name('admin.point_settings.upsert');
+
 // Wallet Charges
 Route::get('wallet_charges/pending', 'WalletChargeController@pending')->name('admin.wallet_charges.pending');
 Route::get('wallet_charges/history', 'WalletChargeController@history')->name('admin.wallet_charges.history');

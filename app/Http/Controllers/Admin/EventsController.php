@@ -1419,6 +1419,28 @@ class EventsController extends Controller
         ]);
     }
 
+    public function employees_list(Request $request)
+    {
+        $query = User::query()
+            ->select(['id', 'name', 'mobile', 'user_type'])
+            ->whereIn('user_type', ['employee', 'scan_employee']);
+
+        if ($request->filled('search')) {
+            $s = $request->search;
+            $query->where(function ($q) use ($s) {
+                $q->where('name', 'like', "%$s%")
+                    ->orWhere('mobile', 'like', "%$s%");
+            });
+        }
+
+        $users = $query->orderBy('id', 'desc')->get();
+
+        return response()->json([
+            'employee'      => $users->where('user_type', 'employee')->values(),
+            'scan_employee' => $users->where('user_type', 'scan_employee')->values(),
+        ]);
+    }
+
     public function all_events(Request $request)
     {
         return $this->get_events_paginated($request, 'yes');
@@ -1447,7 +1469,9 @@ class EventsController extends Controller
     private function get_events_paginated(Request $request, $isOpen = 'yes', $onlyTrashed = false, $onlySupport = false)
     {
         $validator = Validator::make($request->all(), [
-            'country_id'   => 'sometimes|exists:countries,id',
+            'country_id'        => 'sometimes|exists:countries,id',
+            'assistant_id'      => 'sometimes|nullable|exists:users,id',
+            'scan_assistant_id' => 'sometimes|nullable|exists:users,id',
         ]);
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
@@ -1490,6 +1514,14 @@ class EventsController extends Controller
 
         if ($request->country_id) {
             $query->where('country_id', $request->country_id);
+        }
+
+        if ($request->filled('assistant_id')) {
+            $query->where('assistant_id', $request->assistant_id);
+        }
+
+        if ($request->filled('scan_assistant_id')) {
+            $query->where('scan_assistant_id', $request->scan_assistant_id);
         }
 
         // ✔️ search

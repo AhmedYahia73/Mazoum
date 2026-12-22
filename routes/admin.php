@@ -235,6 +235,7 @@ Route::resource('web_desgins', 'WebDesginsController', [
 Route::delete('events/voice_msgs/delete/{id}', 'EventsController@delete_voice_msgs');
 Route::get('events/voice_msgs/{id}', 'EventsController@voice_msgs');
 Route::get('events/phones_lists', 'EventsController@phones_lists');
+Route::get('events/employees_list', 'EventsController@employees_list');
 Route::get('events/all_events', 'EventsController@all_events');
 Route::get('events/support_events', 'EventsController@support_events');
 Route::get('events/all_current_events', 'EventsController@all_current_events');
@@ -258,6 +259,7 @@ Route::post('events/{id}', 'EventsController@update');
 Route::get('sa-events', 'EventsController@sa_events');
 
 Route::get('events/phones_lists', 'EventsController@phones_lists');
+Route::get('events/employees_list', 'EventsController@employees_list');
 Route::get('events/all_events', 'EventsController@all_events');
 Route::get('events/support_events', 'EventsController@support_events');
 Route::get('events/all_current_events', 'EventsController@all_current_events');

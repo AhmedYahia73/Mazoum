@@ -115,7 +115,7 @@ class HomeController extends Controller
         $lang = $this->lang;
 
         $desgins = Desgins::get(['id',$lang.'_name as name','file', 'type']);
-        $packages = Packages::where('status',1)->get(['id',$lang.'_name as name','users_count', 'price','image']);
+        $packages = Packages::where('status',1)->get(['id',$lang.'_name as name','users_count', 'price', 'points','image']);
         $uses = Uses::get(['id',$lang.'_desc as desc','link']);
 
         $mobile_codes = MobileCodes::get(['id',$lang.'_country_name as name','code']);

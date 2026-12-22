@@ -16,11 +16,16 @@ class Packages extends Model
         'ar_name',
         'users_count',
         'price' ,
+        'points',
         'currency_id' ,
         'image' ,
         'type',
         'description',
         'status',
+    ];
+
+    protected $casts = [
+        'points' => 'integer',
     ];
 
     public function currency() {

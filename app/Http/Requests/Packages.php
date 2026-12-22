@@ -51,6 +51,7 @@ class Packages extends FormRequest
                     'ar_name' => 'required',
                     'users_count' => 'required|numeric|min:1',
                     'price' => 'required',
+                    'points' => 'nullable|integer|min:0',
                     'currency_id' => 'required',
                     'type' => 'required|in:link,phone,other',
                     'description' => 'sometimes',
@@ -65,6 +66,7 @@ class Packages extends FormRequest
                     'ar_name' => 'required',
                     'users_count' => 'required|numeric|min:1',
                     'price' => 'required',
+                    'points' => 'nullable|integer|min:0',
                     'currency_id' => 'required',
                   	'image' => 'nullable',
                     'type' => 'required|in:link,phone,other',
@@ -101,6 +103,9 @@ class Packages extends FormRequest
                 'price.numeric' =>  'السعر يجب ان يحتوي علي ارقام',
                 'price.min' =>  'السعر يجب ان يحتوي علي الاقل 1',
 
+                'points.integer' => 'عدد النقاط يجب أن يكون رقماً صحيحاً',
+                'points.min' => 'عدد النقاط يجب أن يكون 0 أو أكثر',
+
 
             ];
 
@@ -117,6 +122,9 @@ class Packages extends FormRequest
                 'price.required' =>  'price is required',
                 'price.numeric' =>  'price must be numeric',
                 'price.min' =>  'price must be at least one',
+
+                'points.integer' => 'points must be an integer',
+                'points.min' => 'points must be at least 0',
 
             ];
         }

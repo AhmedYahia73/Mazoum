@@ -35,7 +35,7 @@ class PackagesController extends Controller
             $lang = 'ar';app()->setLocale('ar');session()->put('admin_lang','ar');
         }
 
-        $Item = Model::where('status',1)->with('currency:id,ar_name')->get(['id','en_name','ar_name', 'users_count', 'price','currency_id','image', "description", "type"]);
+        $Item = Model::where('status',1)->with('currency:id,ar_name')->get(['id','en_name','ar_name', 'users_count', 'price', 'points','currency_id','image', "description", "type"]);
         
         return response()->json([
             "packages" => $Item,
@@ -147,8 +147,13 @@ class PackagesController extends Controller
 
         $input = $request->only([
             'en_name','ar_name', 'users_count', 
-            'price' , 'currency_id', "type", "description"
+            'price' , 'points', 'currency_id', "type", "description"
         ]);
+        if (!isset($input['points']) || $input['points'] === null) {
+            $input['points'] = 0;
+        } else {
+            $input['points'] = (int) $input['points'];
+        }
       
       	$path = 'images';
 

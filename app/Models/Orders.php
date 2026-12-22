@@ -32,4 +32,39 @@ class Orders extends Model
     public function currency() {
         return $this->belongsTo('App\Models\Currency','currency_id');
     }
+
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::created(function ($order) {
+            if ($order->is_paid === 'paid') {
+                $order->awardOfferPoints();
+            }
+        });
+
+        static::updated(function ($order) {
+            if (
+                $order->wasChanged('is_paid') &&
+                $order->is_paid === 'paid' &&
+                $order->getOriginal('is_paid') !== 'paid'
+            ) {
+                $order->awardOfferPoints();
+            }
+        });
+    }
+
+    public function awardOfferPoints(): void
+    {
+        if (!$this->user_id || !$this->offer_id) {
+            return;
+        }
+
+        $package = Packages::find($this->offer_id);
+        if (!$package || (int) $package->points <= 0) {
+            return;
+        }
+
+        User::where('id', $this->user_id)->increment('points', (int) $package->points);
+    }
 }

@@ -85,6 +85,7 @@ class ChatController extends Controller
             return [
                 "id" => $item->id,
                 "voice" => $item->voice_url,
+                "user_type" => $item->user_type,
             ];
         });
 
@@ -101,11 +102,139 @@ class ChatController extends Controller
             return [
                 "id" => $item->id,
                 "voice" => $item->voice_url,
+                "user_type" => $item->user_type,
             ];
         });
 
         return response()->json([
             "event_voice" => $event_voice,
+        ]);
+    }
+
+    public function reply_voice_msg(Request $request){
+        $validator = Validator::make($request->all(), [
+            'voice' => 'required|file',
+            'event_user_id' => 'nullable|integer|exists:event_users,id|required_without:custom_event_user_id',
+            'custom_event_user_id' => 'nullable|integer|exists:custom_event_users,id|required_without:event_user_id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'errors' => $validator->errors(),
+            ], 400);
+        }
+
+        if ($request->filled('event_user_id') && $request->filled('custom_event_user_id')) {
+            return response()->json([
+                'errors' => 'Send either event_user_id or custom_event_user_id, not both.',
+            ], 400);
+        }
+
+        $user = $request->user();
+
+        if ($request->filled('event_user_id')) {
+            $event_user = EventUsers::where('id', $request->event_user_id)
+                ->whereHas('event', function ($query) use ($user) {
+                    $query->where(function ($query) use ($user) {
+                        $query->where('user_id', $user->id)
+                            ->orWhereHas('sub_user', function ($q) use ($user) {
+                                $q->where('users.id', $user->id);
+                            });
+                    });
+                })
+                ->first();
+
+            if (!$event_user) {
+                return response()->json([
+                    'errors' => 'Unauthorized or event user not found.',
+                ], 403);
+            }
+
+            $alreadyReplied = EventVoice::where('event_user_id', $event_user->id)
+                ->where('user_type', 'user')
+                ->exists();
+
+            if ($alreadyReplied) {
+                return response()->json([
+                    'errors' => 'You have already replied with a voice message.',
+                ], 400);
+            }
+
+            $event_voice = EventVoice::create([
+                'voice' => $this->upload($request, 'voice', 'event_voices'),
+                'event_user_id' => $event_user->id,
+                'user_type' => 'user',
+            ]);
+        } else {
+            $custom_event_user = CustomEventUsers::where('id', $request->custom_event_user_id)
+                ->whereHas('event', function ($query) use ($user) {
+                    $query->where(function ($query) use ($user) {
+                        $query->where('user_id', $user->id)
+                            ->orWhereHas('sub_user', function ($q) use ($user) {
+                                $q->where('users.id', $user->id);
+                            });
+                    });
+                })
+                ->first();
+
+            if (!$custom_event_user) {
+                return response()->json([
+                    'errors' => 'Unauthorized or custom event user not found.',
+                ], 403);
+            }
+
+            $alreadyReplied = EventVoice::where('custom_event_user_id', $custom_event_user->id)
+                ->where('user_type', 'user')
+                ->exists();
+
+            if ($alreadyReplied) {
+                return response()->json([
+                    'errors' => 'You have already replied with a voice message.',
+                ], 400);
+            }
+
+            $event_voice = EventVoice::create([
+                'voice' => $this->upload($request, 'voice', 'event_voices'),
+                'custom_event_user_id' => $custom_event_user->id,
+                'user_type' => 'user',
+            ]);
+        }
+
+        return response()->json([
+            'success' => 'Voice reply uploaded successfully',
+            'event_voice' => $event_voice,
+        ]);
+    }
+
+    public function voice_reply($uu_id){
+        $event_user = EventUsers::where('uu_id', $uu_id)->first();
+        if ($event_user) {
+            $voice = EventVoice::where('event_user_id', $event_user->id)
+                ->where('user_type', 'user')
+                ->first();
+        } else {
+            $custom_event_user = CustomEventUsers::where('uu_id', $uu_id)->first();
+            if (!$custom_event_user) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'User not found',
+                ], 404);
+            }
+
+            $voice = EventVoice::where('custom_event_user_id', $custom_event_user->id)
+                ->where('user_type', 'user')
+                ->first();
+        }
+
+        return response()->json([
+            'status' => true,
+            'has_reply' => !empty($voice),
+            'voice' => $voice ? [
+                'id' => $voice->id,
+                'voice' => $voice->voice_url,
+                'user_type' => $voice->user_type,
+                'created_at' => $voice->created_at,
+            ] : null,
         ]);
     }
 

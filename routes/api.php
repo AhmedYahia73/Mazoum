@@ -37,6 +37,8 @@ Route::group(['middleware' => ['IsUser'], 'prefix' => 'user'], function () {
     ->prefix("chat")->group(function () {
         Route::get('/custom_voice_msgs/{id}', 'custom_voice_msgs')->withoutMiddleware(['auth', 'throttle', 'checkPassword','CheckLang', "AuthUser", "CheckUserToken", "IsUser"]);
         Route::get('/voice_msgs/{id}', 'voice_msgs')->withoutMiddleware(['auth', 'throttle', 'checkPassword','CheckLang', "AuthUser", "CheckUserToken", "IsUser"]);
+        Route::post('/reply_voice_msg', 'reply_voice_msg');
+        Route::get('/voice_reply/{uu_id}', 'voice_reply')->withoutMiddleware(['auth', 'throttle', 'checkPassword','CheckLang', "AuthUser", "CheckUserToken", "IsUser"]);
         Route::get('/custom_users/{id}', 'custom_users');
         Route::get('/custom_msgs/{id}', 'custom_msgs')->withoutMiddleware(['auth', 'throttle', 'checkPassword','CheckLang', "AuthUser", "CheckUserToken", "IsUser"]);
         Route::get('/custom_msg_read/{id}', 'custom_msg_read');

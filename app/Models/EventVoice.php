@@ -16,6 +16,7 @@ class EventVoice extends Model
         "voice",
         "event_user_id",
         "custom_event_user_id",
+        "user_type",
     ];
     protected $appends = [
         'voice_url',

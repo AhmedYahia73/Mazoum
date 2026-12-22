@@ -169,6 +169,12 @@ Route::group(['middleware' => ['IsUser'], 'prefix' => 'user'], function () {
         Route::get('/pending', 'pending');
         Route::get('/history', 'history');
     });
+
+    Route::controller('Api\ReferralCodeController')
+    ->prefix('referral_code')->group(function () {
+        Route::get('/', 'myCode');
+        Route::post('/apply', 'applyCode');
+    });
 });
 
 // webhook 

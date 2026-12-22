@@ -24,7 +24,7 @@ class User extends Authenticatable
         "payment_type","employee_gender","is_paid","subscription_price",
         "user_id", "custom_invetaion", "send_custom_invetaion", "custom_event_id",
         "salary", "appointment_from", "appointment_to", "holiday", "event_user_id",
-        "event_id", "negotation_status", "wallet", "points",
+        "event_id", "negotation_status", "wallet", "points", "code", "referred_by",
     ];
 
     protected $attributes = [
@@ -94,6 +94,20 @@ class User extends Authenticatable
         return $this->belongsTo('App\Models\Orders','order_id');
     }
 
+    public function referrer()
+    {
+        return $this->belongsTo(self::class, 'referred_by');
+    }
+
+    public static function generateUniqueCode()
+    {
+        do {
+            $code = strtoupper(\Illuminate\Support\Str::random(8));
+        } while (self::where('code', $code)->exists());
+
+        return $code;
+    }
+
     public function code() {
         return $this->belongsTo('App\Models\MobileCodes','mobile_code');
     }
@@ -145,6 +159,17 @@ class User extends Authenticatable
             if (auth()->check() &&
             auth()->user()->role == 'employee' && is_null($model->user_type)){
                 $model->user_type = "scan_employee";
+            }
+
+            if (empty($model->code)) {
+                $model->code = self::generateUniqueCode();
+            }
+
+            if ($model->user_type === 'user' && \Illuminate\Support\Facades\Schema::hasTable('point_settings')) {
+                $pointSetting = PointSetting::first();
+                if ($pointSetting && $pointSetting->make_account > 0) {
+                    $model->points = (int) ($model->points ?? 0) + (int) $pointSetting->make_account;
+                }
             }
         });
         static::deleting(function ($model) { 

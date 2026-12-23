@@ -1322,6 +1322,9 @@ class EventUersController extends Controller
         $event_id = $request->event_id;
 
         $event = Events::where('id', $event_id)->firstOrFail();
+        $event_user_id = ($event->user_id && User::where('id', $event->user_id)->exists())
+            ? $event->user_id
+            : null;
         $errors = 0;
 
         if($request->event_users != null && ! empty($request->event_users)) {
@@ -1340,7 +1343,7 @@ class EventUersController extends Controller
                         'users_count' => $arr['users_count'],
                         'status' => 'hold', 
                         'suit_num' => isset($arr['suit_num']) ? $arr['suit_num'] : 0,
-                        'user_id' => $event->user_id,
+                        'user_id' => $event_user_id,
                     ]); 
                   }
                     else{

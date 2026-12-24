@@ -28,6 +28,10 @@ class Admin
                     "admin/setting/*",
                     "admin/attendance",
                     "admin/attendance/*",
+                    "admin/reservation",
+                    "admin/reservation/*",
+                    "admin/send_reservation_to_paid",
+                    "admin/send_reservation_info_to_user",
                     Auth::user()->negotation_status ? "" : "admin/negotation",
                     Auth::user()->negotation_status ? "" : "admin/negotation/*",
                 ];

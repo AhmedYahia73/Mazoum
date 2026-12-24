@@ -22,34 +22,13 @@ class Reservation extends FormRequest
                 return [];
 
             case 'POST':
-                return [
-                    'event_name'      => 'required',
-                    'event_date'      => 'required|date|date_format:Y-m-d',
-                    'event_address'   => 'required',
-                    'events_count'    => 'required',
-                    'package_price'   => 'required',
-                    'mobile'          => 'required|numeric|min:1',
-                    'gender'          => 'required',
-                    'employees_count' => 'required',
-                    'employee_name'   => 'required',
-                    'office_name'     => 'required',
-                    'image'           => 'required',
-                ];
-
             case 'PUT':
             case 'PATCH':
                 return [
-                    'event_name'      => 'required',
-                    'event_date'      => 'required|date|date_format:Y-m-d',
-                    'event_address'   => 'required',
-                    'events_count'    => 'required',
-                    'package_price'   => 'required',
-                    'mobile'          => 'required|numeric|min:1',
-                    'gender'          => 'required',
-                    'employees_count' => 'required',
-                    'employee_name'   => 'required',
-                    'office_name'     => 'required',
-                    'image'           => 'nullable',
+                    'order_id'       => 'required|exists:orders,id',
+                    'office_name'    => 'nullable|string|max:255',
+                    'employee_price' => 'required|numeric',
+                    'office_rate'    => 'nullable|required_with:office_name',
                 ];
 
             default:

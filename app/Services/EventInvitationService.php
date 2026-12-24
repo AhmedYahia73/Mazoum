@@ -162,7 +162,8 @@ class EventInvitationService
             $header_type   = 'image';
         }
 
-        if (!empty(trim((string) $event->template_name))) {
+        $hasCustomTemplateName = !empty(trim((string) $event->template_name));
+        if ($hasCustomTemplateName) {
             $template_name = trim((string) $event->template_name);
         }
 
@@ -229,7 +230,8 @@ class EventInvitationService
                     $image_path,
                     $phone_numer_id,
                     $token,
-                    $header_type
+                    $header_type,
+                    $hasCustomTemplateName
                 );
             } else {
                 $response = SendWeddingDataV1ArTemplate(
@@ -247,7 +249,8 @@ class EventInvitationService
                     $phone_numer_id,
                     $token,
                     $header_type,
-                    true
+                    true,
+                    $hasCustomTemplateName
                 );
             }
         } catch (\Throwable $e) {

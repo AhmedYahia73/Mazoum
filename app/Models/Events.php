@@ -25,7 +25,8 @@ class Events extends Model
         'name_qr', 'number_qr', 'qr_height', 'qr_width', 'qr_x', 'qr_y', 'resend_qr',
         'image_height', 'image_width', 'text_color', 'pdf', 'country_id',
         'pdf_bottom', 'show_data_pdf', "phone_setting_id", "name", "scan_gender",
-        "send_type", "template_name", "template_type", "send_date", "reminder_at", "congratulation_msg", "is_reply_voice", "employee_support_id",
+        "send_type", "template_name", "template_type", "send_date", "reminder_at", 
+        "congratulation_msg", "is_reply_voice", "employee_support_id",
     ];
 
     protected $attributes = [

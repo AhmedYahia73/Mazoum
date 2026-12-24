@@ -5,209 +5,271 @@ namespace App\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use App\Http\Requests\Reservation as modelRequest;
 use App\Http\Controllers\Controller;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
+use App\Models\Country;
+use App\Models\Orders;
 use App\Models\Reservation as Model;
 use App\Models\Setting;
-
+use App\Models\User;
+use App\Services\ReservationService;
 
 class ReservationController extends Controller
 {
-
     private $view = 'admin.reservation.';
     private $redirect = 'admin/reservation';
+    private $reservationService;
 
+    public function __construct(ReservationService $reservationService)
+    {
+        $this->reservationService = $reservationService;
+
+        $this->middleware(function ($request, $next) {
+            if (!Auth::check() || Auth::user()->role !== 'admin') {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Unauthorized',
+                ], 403);
+            }
+
+            return $next($request);
+        });
+    }
 
     public function get_lang()
     {
         $lang = session()->get('admin_lang');
 
-        if($lang == 'en' && $lang != null) {
+        if ($lang == 'en' && $lang != null) {
             return $lang;
         } else {
             return 'ar';
         }
     }
 
-
-
-
-  	// send_reservation_to_paid
+    // send_reservation_to_paid
     public function send_reservation_to_paid(Request $request)
-    { 
+    {
         $validator = Validator::make($request->all(), [
-          	'mobile'  => 'required|numeric',
-            'message' => 'required',
+            'mobile'         => 'required|numeric',
+            'message'        => 'required',
             'reservation_id' => 'required|exists:reservation,id',
-        ]); 
-        if ($validator->fails()) { // if Validate Make Error Return Message Error
+        ]);
+        if ($validator->fails()) {
             return response()->json([
                 'errors' => $validator->errors(),
-            ],400);
-        }  
-        $setting = Setting::first(); 
+            ], 400);
+        }
+        $setting = Setting::first();
 
         $reservation_id = $request->reservation_id;
 
         $item = Model::where('id', $reservation_id)->firstOrFail();
 
         try {
+            $mobile = $request->mobile;
+            $to = str_replace("+", "", $mobile);
 
-          $mobile = $request->mobile;
+            $template_name = 'car_msg6';
+            $message = $request->message;
 
-          //$to = $code.$mobile;
-          $to = $mobile;
-          $to = str_replace("+","",$to);
+            $token = $setting->access_token;
+            $sender_id = $setting->sender_id;
 
-          $template_name = 'car_msg6';
-          $language = 'ar';
+            $url = 'https://api.karzoun.app/CloudApi.php?token=' . $token . '&sender_id=' . $sender_id . '&phone=' . $to . '&template=' . $template_name . '&param_1=' . $message;
 
-          $message = $request->message;
+            $response = SendNewTemplateCodeV1($url);
 
-
-          $phone_numer_id = $setting->phone_numer_id;
-          $token = $setting->access_token;
-
-          $sender_id = $setting->sender_id;
-
-          // $response = SendTemplateV10($to,$template_name,$language,$message,$phone_numer_id,$token);
-
-          $url = 'https://api.karzoun.app/CloudApi.php?token='.$token.'&sender_id='.$sender_id.'&phone='.$to.'&template='.$template_name.'&param_1='.$message;
-
-          $response = SendNewTemplateCodeV1($url);
-
-          //$response = SendTemplateV10($to,$template_name,$language,$message,$phone_numer_id,$token);
-
-          if ($response != null && $response->getStatusCode() == 200) {
-
-            $body = $response->getBody();
-            $data = json_decode($body, true);
-
-            return response()->json([
-                'success' =>  'تم الأرسال بنجاح', 
-            ]); 
-
-          } else {
-
-            return response()->json([
-                'errors' =>  'فشل الارسال', 
-            ]);
-          }
-
-        } catch(\Exception $e) {
+            if ($response != null && $response->getStatusCode() == 200) {
+                return response()->json([
+                    'success' => 'تم الأرسال بنجاح',
+                ]);
+            } else {
+                return response()->json([
+                    'errors' => 'فشل الارسال',
+                ]);
+            }
+        } catch (\Exception $e) {
             dd($e->getMessage(), $e->getLine());
         }
-
     }
 
-
-
-  	// send_reservation_info_to_user
+    // send_reservation_info_to_user
     public function send_reservation_info_to_user(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'reservation_id' => 'required|exists:reservation,id',
-        ]); 
-        if ($validator->fails()) { // if Validate Make Error Return Message Error
+        ]);
+        if ($validator->fails()) {
             return response()->json([
                 'errors' => $validator->errors(),
-            ],400);
-        }  
+            ], 400);
+        }
         $setting = Setting::first();
-  
+
         $reservation_id = $request->reservation_id;
 
         $item = Model::where('id', $reservation_id)->firstOrFail();
 
         try {
+            $mobile = $item->mobile;
+            $to = str_replace("+", "", $mobile);
 
-          $mobile = $item->mobile;
+            $template_name = 'reservation';
 
-          //$to = $code.$mobile;
-          $to = $mobile;
-          $to = str_replace("+","",$to);
+            $token = $setting->access_token;
+            $sender_id = $setting->sender_id;
 
-          $template_name = 'reservation';
-          $language = 'ar';
+            $str = '&param_1=' . $item->event_name
+                . '&param_2=' . $item->event_date
+                . '&param_3=' . $item->event_address
+                . '&param_4=' . $item->package_price
+                . '&param_5=' . $item->events_count;
 
-          $phone_numer_id = $setting->phone_numer_id;
-          $token = $setting->access_token;
+            $url = 'https://api.karzoun.app/CloudApi.php?token=' . $token . '&sender_id=' . $sender_id . '&phone=' . $to . '&template=' . $template_name . $str;
 
-          $sender_id = $setting->sender_id;
+            $response = SendNewTemplateCodeV1($url);
 
-          // $response = SendTemplateV10($to,$template_name,$language,$message,$phone_numer_id,$token);
-
-          $str = '&param_1='.$item->event_name.'&param_2='.$item->event_date.'&param_3='.$item->event_address.'&param_4='.$item->package_price.'&param_5='.$item->events_count.'&param_6='.$item->employees_count.'&image='.$item->image;
-
-          //dd($str);
-
-          $url = 'https://api.karzoun.app/CloudApi.php?token='.$token.'&sender_id='.$sender_id.'&phone='.$to.'&template='.$template_name.$str;
-
-          $response = SendNewTemplateCodeV1($url);
-
-          //dd($response);
-          //$response = SendTemplateV10($to,$template_name,$language,$message,$phone_numer_id,$token);
-        //   dd($response->getStatusCode());
-
-          if ($response != null && $response->getStatusCode() == 200) {
-
-            $body = $response->getBody();
-            $data = json_decode($body, true);
-
-            // dd($data);
-
-            return response()->json([
-                'success' =>  'تم الأرسال بنجاح', 
-            ]);  
-
-          } else {
-
-            return response()->json([
-                'errors' =>  'فشل الارسال', 
-            ]); 
-
-          }
-
-        } catch(\Exception $e) {
+            if ($response != null && $response->getStatusCode() == 200) {
+                return response()->json([
+                    'success' => 'تم الأرسال بنجاح',
+                ]);
+            } else {
+                return response()->json([
+                    'errors' => 'فشل الارسال',
+                ]);
+            }
+        } catch (\Exception $e) {
             dd($e->getMessage(), $e->getLine());
         }
-
-        dd('error-v2');
-
     }
-
-
 
     public function index(Request $request)
     {
         $lang = $this->get_lang();
 
-        if($lang == null) {
-            $lang = 'ar';app()->setLocale('ar');session()->put('admin_lang','ar');
+        if ($lang == null) {
+            app()->setLocale('ar');
+            session()->put('admin_lang', 'ar');
         }
-        $query = Model::query();
+
+        $query = Model::with(['country:id,name', 'user:id,name,mobile']);
 
         // Search
-        if ($request->search) {
+        if ($request->filled('search')) {
             $search = $request->search;
 
             $query->where(function ($q) use ($search) {
                 $q->where('employee_name', 'like', "%$search%")
-                ->orWhere('office_name', 'like', "%$search%")
-                ->orWhere('event_name', 'like', "%$search%")
-                ->orWhere('event_address', 'like', "%$search%")
-                ->orWhere('mobile', 'like', "%$search%");
+                    ->orWhere('office_name', 'like', "%$search%")
+                    ->orWhere('event_name', 'like', "%$search%")
+                    ->orWhere('event_address', 'like', "%$search%")
+                    ->orWhere('mobile', 'like', "%$search%");
             });
         }
 
+        // Filter by country_id
+        if ($request->filled('country_id')) {
+            $query->where('country_id', $request->country_id);
+        }
+
+        // Filter by date from & to
+        $dateFrom = $request->input('date_from') ?? $request->input('from_date') ?? $request->input('from');
+        $dateTo = $request->input('date_to') ?? $request->input('to_date') ?? $request->input('to');
+
+        if (!empty($dateFrom)) {
+            $query->whereDate('event_date', '>=', $dateFrom);
+        }
+
+        if (!empty($dateTo)) {
+            $query->whereDate('event_date', '<=', $dateTo);
+        }
+
         // Pagination
-        $Item = $query->paginate(15); // عدد العناصر فى الصفحة
+        $Item = $query->orderByDesc('id')->paginate(15);
 
         return response()->json([
             'Item' => $Item,
         ]);
-
     }
 
+    /**
+     * Aggregated reservation financial & employee salary report.
+     */
+    public function report(Request $request)
+    {
+        $summary = $this->reservationService->getReportSummary($request);
+
+        return response()->json($summary);
+    }
+
+    /**
+     * List countries (id, name) and paginated users (id, name, mobile) where user_type = user.
+     */
+    public function lists(Request $request)
+    {
+        $countries = Country::get(['id', 'name']);
+
+        $usersQuery = User::where('user_type', 'user')
+            ->select(['id', 'name', 'mobile']);
+
+        if ($request->filled('search')) {
+            $search = $request->search;
+            $usersQuery->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%$search%")
+                    ->orWhere('mobile', 'like', "%$search%");
+            });
+        }
+
+        $users = $usersQuery->orderByDesc('id')->paginate(15);
+        $users->getCollection()->transform(function ($user) {
+            return [
+                'id'     => $user->id,
+                'name'   => $user->name,
+                'mobile' => $user->mobile,
+            ];
+        });
+
+        return response()->json([
+            'countries' => $countries,
+            'users'     => $users,
+        ]);
+    }
+
+    /**
+     * Get orders for a specific user_id.
+     */
+    public function user_orders(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'user_id' => 'required|exists:users,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'validation error',
+                'errors'  => $validator->errors(),
+            ], 422);
+        }
+
+        $orders = Orders::where('user_id', $request->user_id)
+            ->orderByDesc('id')
+            ->get(['id', 'created_at', 'total', 'operation_date', 'type'])
+            ->map(function ($order) {
+                return [
+                    'id'             => $order->id,
+                    'order_date'     => $order->created_at,
+                    'total'          => $order->total,
+                    'operation_date' => $order->operation_date,
+                    'type'           => $order->type,
+                ];
+            });
+
+        return response()->json([
+            'orders' => $orders,
+        ]);
+    }
 
     /**
      * Show the form for creating a new resource.
@@ -216,22 +278,25 @@ class ReservationController extends Controller
      */
     public function create()
     {
-         return view($this->view . 'create');
+        return view($this->view . 'create');
     }
 
     /**
      * Store a newly created resource in storage.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  \App\Http\Requests\Reservation  $request
      * @return \Illuminate\Http\Response
      */
     public function store(modelRequest $request)
     {
+        $payload = $this->reservationService->buildReservationPayload($request);
+        $Item = Model::create($payload);
+        $Item->load(['country:id,name', 'user:id,name,mobile']);
 
-        $Item = Model::create($this->gteInput($request,null));
         return response()->json([
-            'success' =>  'تم تخزين البيانات بنجاح', 
-        ]); 
+            'success' => 'تم تخزين البيانات بنجاح',
+            'Item'    => $Item,
+        ]);
     }
 
     /**
@@ -242,10 +307,11 @@ class ReservationController extends Controller
      */
     public function show($id)
     {
-        $Item = Model::findOrFail($id);
+        $Item = Model::with(['country:id,name', 'user:id,name,mobile'])->findOrFail($id);
+
         return response()->json([
-            'Item' =>  $Item, 
-        ]); 
+            'Item' => $Item,
+        ]);
     }
 
     /**
@@ -256,27 +322,31 @@ class ReservationController extends Controller
      */
     public function edit($id)
     {
-        $Item = Model::findOrFail($id);
+        $Item = Model::with(['country:id,name', 'user:id,name,mobile'])->findOrFail($id);
+
         return response()->json([
-            'Item' =>  $Item, 
-        ]); 
+            'Item' => $Item,
+        ]);
     }
 
     /**
      * Update the specified resource in storage.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  \App\Http\Requests\Reservation  $request
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
     public function update(modelRequest $request, $id)
     {
         $Item = Model::findOrFail($id);
-        $Item->update($this->gteInput($request,$Item));
+        $payload = $this->reservationService->buildReservationPayload($request);
+        $Item->update($payload);
+        $Item->load(['country:id,name', 'user:id,name,mobile']);
 
         return response()->json([
-            'success' =>  'تم تحديث البيانات بنجاح', 
-        ]); 
+            'success' => 'تم تحديث البيانات بنجاح',
+            'Item'    => $Item,
+        ]);
     }
 
     /**
@@ -289,9 +359,10 @@ class ReservationController extends Controller
     {
         $Item = Model::findOrFail($id);
         $Item->delete();
+
         return response()->json([
-            'success' =>  'تم حذف البيانات بنجاح', 
-        ]); 
+            'success' => 'تم حذف البيانات بنجاح',
+        ]);
     }
 
     public function multi_delete(Request $request)
@@ -304,31 +375,7 @@ class ReservationController extends Controller
             return response()->json(['errors' => $validator->errors()], 400);
         }
         Model::whereIn('id', $request->items)->delete();
+
         return response()->json(['success' => 'تم حذف البيانات بنجاح']);
     }
-
-
-    private function gteInput($request,$modelClass) {
-
-        $input = $request->only([
-            'event_name', 'event_date', 'event_address', 'events_count',
-            'package_price', 'mobile', 'gender', 'employees_count',
-            'employee_name','office_name'
-        ]);
-
-      	$path = 'images';
-
-        if($request->file('image') != null) {
-
-            $extension = $request->file('image')->extension();
-            $filename = uniqid() . '.' . $extension;
-            $request->file('image')->move($path, $filename);
-
-            $input['image'] = $filename;
-        }
-
-        return  $input;
-    }
-
-
 }

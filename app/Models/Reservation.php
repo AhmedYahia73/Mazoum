@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Carbon\Carbon;
 
 class Reservation extends Model
 {
@@ -12,14 +11,42 @@ class Reservation extends Model
     public $timestamp = true;
 
     protected $fillable = [
-        'event_name', 'event_date', 'event_address', 'events_count',
-        'package_price', 'mobile', 'gender', 'image', 'employees_count', 'status',
-        'employee_name','office_name'
+        'order_id',
+        'user_id',
+        'event_name',
+        'event_date',
+        'event_address',
+        'events_count',
+        'package_price',
+        'mobile',
+        'gender',
+        'status',
+        'employee_name',
+        'office_name',
+        'employee_price',
+        'office_rate',
+        'country_id',
     ];
 
-    public function getImageAttribute($value)
+    protected $appends = ['country_name'];
+
+    public function order()
     {
-        return Image_Path($value);
+        return $this->belongsTo(Orders::class, 'order_id');
     }
 
+    public function user()
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function country()
+    {
+        return $this->belongsTo(Country::class, 'country_id');
+    }
+
+    public function getCountryNameAttribute()
+    {
+        return optional($this->country)->name;
+    }
 }

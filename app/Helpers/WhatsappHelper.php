@@ -260,11 +260,53 @@ if (! function_exists('SendCustomMessageTemplate')) {
 
 if (! function_exists('SendWeddingDataV1ArImageTemplate')) {
 
-    function SendWeddingDataV1ArImageTemplate($to,$template_name,$language,$param_1,$param_2,$param_3,$param_4,$param_5,$param_6, $param_7,$image_url,$phone_numer_id,$token, $header_type = "image")
+    function SendWeddingDataV1ArImageTemplate($to,$template_name,$language,$param_1,$param_2,$param_3,$param_4,$param_5,$param_6, $param_7,$image_url,$phone_numer_id,$token, $header_type = "image", $onlyTwoParams = false)
     {
         if ($header_type === 'image' && !empty($image_url) && class_exists('\App\Services\WhatsApp\WhatsAppMediaOptimizerService')) {
             $image_url = \App\Services\WhatsApp\WhatsAppMediaOptimizerService::optimizeHeaderImageUrl($image_url);
         }
+
+        $bodyParameters = $onlyTwoParams
+            ? [
+                [
+                    'type' => 'text',
+                    'text' => $param_1
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_7
+                ],
+            ]
+            : [
+                [
+                    'type' => 'text',
+                    'text' => $param_1
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_2
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_3
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_4
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_5
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_6
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_7
+                ],
+            ];
 
         $arr = [
           'messaging_product' => 'whatsapp',
@@ -290,36 +332,7 @@ if (! function_exists('SendWeddingDataV1ArImageTemplate')) {
                     ],
                     [
                         'type' => 'body',
-                        'parameters' => [
-                            [
-                                'type' => 'text',
-                                'text' => $param_1
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_2
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_3
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_4
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_5
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_6
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_7
-                            ]
-                        ],
+                        'parameters' => $bodyParameters,
                     ],
                     [
                         'type' => 'button',
@@ -376,15 +389,73 @@ if (! function_exists('SendWeddingDataV1ArImageTemplate')) {
 
 if (! function_exists('SendWeddingDataV1ArTemplate')) {
 
-    function SendWeddingDataV1ArTemplate($to,$template_name,$language,$param_1,$param_2,$param_3,$param_4,$param_5,$param_6, $param_7,$image_url,$phone_numer_id,$token, $header_type = "image", $status = false)
+    function SendWeddingDataV1ArTemplate($to,$template_name,$language,$param_1,$param_2,$param_3,$param_4,$param_5,$param_6, $param_7,$image_url,$phone_numer_id,$token, $header_type = "image", $status = false, $onlyTwoParams = false)
     {
         if (func_num_args() >= 12 && function_exists('SendWeddingDataV1ArImageTemplate') && !$status) {
-            return SendWeddingDataV1ArImageTemplate(...func_get_args());
+            return SendWeddingDataV1ArImageTemplate(
+                $to,
+                $template_name,
+                $language,
+                $param_1,
+                $param_2,
+                $param_3,
+                $param_4,
+                $param_5,
+                $param_6,
+                $param_7,
+                $image_url,
+                $phone_numer_id,
+                $token,
+                $header_type,
+                $onlyTwoParams
+            );
         }
 
         if ($header_type === 'image' && !empty($image_url) && class_exists('\App\Services\WhatsApp\WhatsAppMediaOptimizerService')) {
             $image_url = \App\Services\WhatsApp\WhatsAppMediaOptimizerService::optimizeHeaderImageUrl($image_url);
         }
+
+        $bodyParameters = $onlyTwoParams
+            ? [
+                [
+                    'type' => 'text',
+                    'text' => $param_1
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_7
+                ],
+            ]
+            : [
+                [
+                    'type' => 'text',
+                    'text' => $param_1
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_2
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_3
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_4
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_5
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_6
+                ],
+                [
+                    'type' => 'text',
+                    'text' => $param_7
+                ],
+            ];
 
         $arr = [
           'messaging_product' => 'whatsapp',
@@ -410,36 +481,7 @@ if (! function_exists('SendWeddingDataV1ArTemplate')) {
                     ],
                     [
                         'type' => 'body',
-                        'parameters' => [
-                            [
-                                'type' => 'text',
-                                'text' => $param_1
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_2
-                            ], 
-                            [
-                                'type' => 'text',
-                                'text' => $param_3
-                            ], 
-                            [
-                                'type' => 'text',
-                                'text' => $param_4
-                            ], 
-                            [
-                                'type' => 'text',
-                                'text' => $param_5
-                            ], 
-                            [
-                                'type' => 'text',
-                                'text' => $param_6
-                            ],
-                            [
-                                'type' => 'text',
-                                'text' => $param_7
-                            ], 
-                        ],
+                        'parameters' => $bodyParameters,
                     ],
                     [
                         'type' => 'button',

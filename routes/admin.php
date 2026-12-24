@@ -556,6 +556,9 @@ Route::get('messages/seen/{id}', 'MessageController@seen1');
 
 
 // reservation
+Route::get('reservation/report', 'ReservationController@report');
+Route::get('reservation/lists', 'ReservationController@lists');
+Route::match(['get', 'post'], 'reservation/user-orders', 'ReservationController@user_orders');
 Route::resource('reservation','ReservationController',[
     'names' => 'admin.reservation',
     'except' => ['update'],

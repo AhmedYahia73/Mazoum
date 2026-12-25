@@ -107,7 +107,66 @@ class HomeController extends Controller
 
             $from = $new_setting?->country?->name ?? 'sa';
         } else {
+            $new_setting = null;
             $phone_numer_id = $setting?->sa_phone_numer_id;
+        }
+
+        // -------------------------------------------------------------
+        // 0. الرد التلقائي عند موافقة العميل على طلب إذن الاتصال (call_permission_reply)
+        // -------------------------------------------------------------
+        if (data_get($value, 'messages.0.interactive.type') === 'call_permission_reply') {
+            $replyPhone = preg_replace('/[^0-9]/', '', (string) data_get($value, 'messages.0.from'));
+            $replyMsgId = data_get($value, 'messages.0.id');
+            $replyChoice = data_get($value, 'messages.0.interactive.call_permission_reply.response');
+            $senderName = data_get($value, 'contacts.0.profile.name');
+
+            if ($replyPhone && $replyMsgId && !WattsChatModel::where('message_id', $replyMsgId)->exists()) {
+                WattsChatModel::create([
+                    'phone' => $replyPhone,
+                    'name' => $senderName,
+                    'message' => $replyChoice === 'accept' ? 'تمت الموافقة على طلب الاتصال' : 'تم رفض طلب الاتصال',
+                    'is_sent_by_me' => false,
+                    'status' => 'received',
+                    'message_type' => 'call_permission_reply',
+                    'message_id' => $replyMsgId,
+                    'from' => $from,
+                    'phone_numer_id' => $phone_numer_id,
+                    'meta_payload' => json_encode(data_get($value, 'messages.0'), JSON_UNESCAPED_UNICODE),
+                ]);
+            }
+
+            if ($replyChoice === 'accept' && !empty($replyPhone) && !empty($phone_numer_id)) {
+                $replyToken = $new_setting
+                    ? \App\Services\WhatsApp\WhatsAppCallingService::resolveAccessToken($new_setting)
+                    : $token;
+
+                $confirmText = 'تم تأكيد السماح بالاتصال بنجاح، شكراً لك.';
+                if (!empty($replyToken)) {
+                    $sendRes = \App\Services\WhatsApp\WhatsAppCallingService::sendTextMessage(
+                        (string) $phone_numer_id,
+                        (string) $replyToken,
+                        $replyPhone,
+                        $confirmText
+                    );
+
+                    if ($sendRes['status']) {
+                        $sentMsgId = data_get($sendRes, 'data.messages.0.id');
+                        WattsChatModel::create([
+                            'phone' => $replyPhone,
+                            'name' => 'Admin',
+                            'message' => $confirmText,
+                            'is_sent_by_me' => true,
+                            'status' => 'sent',
+                            'message_type' => 'text',
+                            'message_id' => $sentMsgId,
+                            'from' => $from,
+                            'phone_numer_id' => $phone_numer_id,
+                        ]);
+                    }
+                }
+            }
+
+            return response()->json(['status' => 'ok'], 200);
         }
 
         // -------------------------------------------------------------

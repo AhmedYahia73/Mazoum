@@ -194,4 +194,30 @@ class WhatsAppCallingService
             'data' => $response->json(),
         ];
     }
+
+    /**
+     * Send a free-form WhatsApp text message (used e.g. for confirming call permission).
+     */
+    public static function sendTextMessage(string $phoneNumberId, string $token, string $to, string $text): array
+    {
+        $to = self::normalizePhone($to);
+        $url = sprintf('https://graph.facebook.com/%s/%s/messages', self::GRAPH_VERSION, $phoneNumberId);
+
+        $response = Http::withToken($token)->post($url, [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => 'text',
+            'text' => [
+                'preview_url' => false,
+                'body' => $text,
+            ],
+        ]);
+
+        return [
+            'status' => $response->successful(),
+            'http_code' => $response->status(),
+            'data' => $response->json(),
+        ];
+    }
 }

@@ -63,7 +63,10 @@ class AdminEventReminderController extends Controller
 
             if (!empty($eligibleIds)) {
                 $scheduledCount = EventUsers::whereIn('id', $eligibleIds)
-                    ->update(['remeber_at' => $reminderAt]);
+                    ->update([
+                        'remeber_at'        => $reminderAt,
+                        'reminder_template' => $templateName,
+                    ]);
 
                 foreach ($eligibleIds as $uid) {
                     Cache::forget('remind_scheduled_attempted_' . $uid . '_' . $reminderAt);
@@ -75,6 +78,7 @@ class AdminEventReminderController extends Controller
                 'mode'            => 'scheduled',
                 'message'         => 'تم جدولة التذكير بنجاح وسيتم الإرسال في الموعد المحدد',
                 'reminder_at'     => $reminderAt,
+                'template_name'   => $templateName,
                 'requested_count' => count($ids),
                 'scheduled_count' => $scheduledCount,
                 'skipped_count'   => count($skippedIds),

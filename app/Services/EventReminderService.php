@@ -52,6 +52,39 @@ class EventReminderService
             ->exists();
     }
 
+    /**
+     * Check if the user previously hit Meta's temporary per-user marketing limit (131049)
+     * on a reminder template so automatic senders do NOT retry later.
+     * Note: remember stays 0 so the user still appears in "not reminded" report & API.
+     */
+    public static function isBlockedByMetaPolicy(EventUsers $eventUser): bool
+    {
+        return WattsChatModel::where('event_user_id', $eventUser->id)
+            ->whereIn('template_name', ['car_msg3_', 'reminder'])
+            ->where('error_code', '131049')
+            ->exists();
+    }
+
+    /**
+     * Check if the event's scheduled date/time (Africa/Cairo) has already passed.
+     */
+    public static function isEventPassed(Events $event): bool
+    {
+        if (empty($event->date)) {
+            return false;
+        }
+
+        try {
+            $dateTimeStr = !empty($event->time)
+                ? trim($event->date) . ' ' . trim($event->time)
+                : trim($event->date) . ' 23:59:59';
+
+            return Carbon::parse($dateTimeStr, 'Africa/Cairo')->isPast();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     public static function acquireReminderLock(int $eventUserId): bool
     {
         return Cache::add('event_user_reminded_' . $eventUserId, true, now()->addDays(7));
@@ -147,6 +180,16 @@ class EventReminderService
             }
         };
 
+        if (self::isEventPassed($event)) {
+            $emit('warning', "⏭️ تم تخطي إرسال تذكيرات الحدث ID: {$event->id} لأن موعد الحفلة ({$event->date} {$event->time}) قد انتهى بالفعل");
+            return [
+                'processed' => 0,
+                'accepted'  => 0,
+                'failed'    => 0,
+                'skipped'   => $eventUsers->count(),
+            ];
+        }
+
         // تحديد اسم اليوم بالعربي
         $dayNameEnglish = Carbon::parse($event->date)->format('l');
         $dayNameArabic  = self::ARABIC_DAYS[$dayNameEnglish] ?? $dayNameEnglish;
@@ -189,6 +232,12 @@ class EventReminderService
         $totalUsersInEvent = $eventUsers->count();
 
         foreach ($eventUsers as $eventUser) {
+            if (self::isBlockedByMetaPolicy($eventUser)) {
+                $skippedCount++;
+                Log::info("{$logPrefix}: تخطي EventUser ID: {$eventUser->id} - تم حظر رسالة التذكير مؤقتاً سابقاً من سياسات ميتا (131049) ولن يُعاد الإرسال (يبقى remember = 0 في التقارير)");
+                continue;
+            }
+
             if (self::hasBeenReminded($eventUser) || !self::acquireReminderLock($eventUser->id)) {
                 $skippedCount++;
                 Log::info("{$logPrefix}: تخطي EventUser ID: {$eventUser->id} - تم إرسال تذكير له مسبقاً");

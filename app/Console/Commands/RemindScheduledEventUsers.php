@@ -109,23 +109,29 @@ class RemindScheduledEventUsers extends Command
             Log::info("RemindScheduledEventUsers: معالجة الحدث: {$event->name} (ID: {$event->id}) | عدد المستخدمين: {$eventUsers->count()}");
             $this->info("معالجة الحدث: {$event->name} (ID: {$event->id}) | عدد المستخدمين: {$eventUsers->count()}");
 
-            EventReminderService::sendRemindersForEvent(
-                $event,
-                $eventUsers,
-                $delayPerMsg,
-                $batchDelay,
-                'RemindScheduledEventUsers',
-                function (string $level, string $message): void {
-                    if ($level === 'error') {
-                        $this->error($message);
-                    } elseif ($level === 'warning') {
-                        $this->warn($message);
-                    } else {
-                        $this->info($message);
-                    }
-                },
-                'car_msg3_'
-            );
+            $groupedByTemplate = $eventUsers->groupBy(function (EventUsers $user): string {
+                return $user->reminder_template === 'reminder' ? 'reminder' : 'car_msg3_';
+            });
+
+            foreach ($groupedByTemplate as $templateName => $templateUsers) {
+                EventReminderService::sendRemindersForEvent(
+                    $event,
+                    $templateUsers,
+                    $delayPerMsg,
+                    $batchDelay,
+                    'RemindScheduledEventUsers',
+                    function (string $level, string $message): void {
+                        if ($level === 'error') {
+                            $this->error($message);
+                        } elseif ($level === 'warning') {
+                            $this->warn($message);
+                        } else {
+                            $this->info($message);
+                        }
+                    },
+                    $templateName
+                );
+            }
         }
 
         Log::info("RemindScheduledEventUsers: ✅ اكتمل إرسال جميع التذكيرات المجدولة.");

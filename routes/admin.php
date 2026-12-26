@@ -194,6 +194,14 @@ Route::post('redeem_points', 'RedeemPointController@upsert')->name('admin.redeem
 Route::get('point_settings', 'PointSettingController@index')->name('admin.point_settings.index');
 Route::post('point_settings', 'PointSettingController@upsert')->name('admin.point_settings.upsert');
 
+// Point Images
+Route::get('point_images', 'PointImageController@index')->name('admin.point_images.index');
+Route::get('point_images/{id}', 'PointImageController@show')->name('admin.point_images.show');
+Route::post('point_images', 'PointImageController@store')->name('admin.point_images.store');
+Route::post('point_images/{id}', 'PointImageController@update')->name('admin.point_images.update');
+Route::put('point_images/{id}', 'PointImageController@update');
+Route::delete('point_images/{id}', 'PointImageController@destroy')->name('admin.point_images.destroy');
+
 // Wallet Charges
 Route::get('wallet_charges/pending', 'WalletChargeController@pending')->name('admin.wallet_charges.pending');
 Route::get('wallet_charges/history', 'WalletChargeController@history')->name('admin.wallet_charges.history');

@@ -428,5 +428,6 @@ Route::match(['get', 'post'], 'send_flow', 'Admin\ExtraTemplateController@send_f
 Route::match(['get', 'post'], 'test_interactive_template', 'Admin\ExtraTemplateController@test_interactive_template');
 
 Route::get('time_zones', 'Admin\CountryController@time_zones');
+Route::get('point_images', 'Api\PointImageController@index');
 Route::post('send-custom-media-message', [EventUersController::class, 'send_custom_media_message']);
 Route::post('send-media-message', [EventUersController::class, 'send_custom_media_message']);

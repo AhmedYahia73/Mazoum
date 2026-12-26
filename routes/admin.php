@@ -425,6 +425,7 @@ Route::get('excel-confirmed-event-details/{id}', 'EventUersController@excel_conf
 Route::get('confirmed-users-web-chat/{id}', 'EventUersController@confirmed_users_web_chat');
 Route::get('excel-confirmed-users-web-chat/{id}', 'EventUersController@excel_confirmed_users_web_chat');
 
+Route::get('excel-failed-users/{id}', 'EventUersController@excel_failed_users');
 
 // import 
 Route::post('event-user-import', 'EventUersController@import');

@@ -19,7 +19,9 @@ if (! function_exists('log_sent_watts_message')) {
         string $template_name,
         ?string $message_id = null,
         ?string $name = null,
-        ?string $phone_numer_id = null
+        ?string $phone_numer_id = null,
+        ?array $parameters = null,
+        string $message_type = 'template'
     ): void {
         try {
             if ($message_id && WattsChat::where('message_id', $message_id)->exists()) {
@@ -34,15 +36,23 @@ if (! function_exists('log_sent_watts_message')) {
                 }
             }
 
+            $metaPayload = !empty($parameters)
+                ? json_encode(['template_params' => array_values($parameters)], JSON_UNESCAPED_UNICODE)
+                : null;
+
             WattsChat::create([
-                'phone'         => preg_replace('/[^0-9]/', '', $phone),
-                'name'          => $name,
-                'message'       => $template_name,
-                'template_name' => $template_name,
-                'is_sent_by_me' => true,
-                'message_id'    => $message_id,
-                'from'          => $from,
+                'phone'          => preg_replace('/[^0-9]/', '', $phone),
+                'name'           => $name,
+                'message'        => $template_name,
+                'template_name'  => $template_name,
+                'message_type'   => $message_type,
+                'is_sent_by_me'  => true,
+                'status'         => 'sent',
+                'sent_at'        => now(),
+                'message_id'     => $message_id,
+                'from'           => $from,
                 'phone_numer_id' => $phone_numer_id,
+                'meta_payload'   => $metaPayload,
             ]);
         } catch (\Exception $e) {
             info('log_sent_watts_message error: ' . $e->getMessage());

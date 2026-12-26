@@ -20,6 +20,22 @@ class UserChatService
 {
     use imageTrait;
 
+    private const MESSAGE_TYPE_LABELS = [
+        'image'    => 'أرسل لك صورة',
+        'voice'    => 'أرسل لك رسالة صوتية',
+        'video'    => 'أرسل لك فيديو',
+        'document' => 'أرسل لك ملفاً',
+        'location' => 'أرسل لك موقعاً',
+        'contact'  => 'أرسل لك جهة اتصال',
+    ];
+
+    protected FirebaseNotificationService $firebaseService;
+
+    public function __construct(?FirebaseNotificationService $firebaseService = null)
+    {
+        $this->firebaseService = $firebaseService ?? app(FirebaseNotificationService::class);
+    }
+
     /**
      * Determine if an employee can access/chat with a specific user.
      * Condition: (events.sub_user or events.user_id) in UserChat.user_id
@@ -314,6 +330,10 @@ class UserChatService
 
         UserChatEvent::dispatch($chat);
 
+        if ($isAdmin) {
+            $this->sendChatPushNotification((int) $conversationUserId, $actor, $chat);
+        }
+
         return $chat;
     }
 
@@ -507,5 +527,30 @@ class UserChatService
                 'last_sender'        => $latestChat ? ($latestChat->is_admin ? 'admin' : 'user') : null,
             ];
         });
+    }
+
+    /**
+     * Send an FCM push notification to the user when an admin/employee sends a chat message.
+     */
+    protected function sendChatPushNotification(int $targetUserId, $actor, UserChat $chat): void
+    {
+        $user = User::withoutGlobalScopes()->select(['id', 'device_token'])->find($targetUserId);
+        if (!$user || empty($user->device_token)) {
+            return;
+        }
+
+        $senderName = !empty($actor->name) ? $actor->name : 'الدعم الفني';
+        $title = "رسالة جديدة من {$senderName}";
+        $trimmedMsg = trim((string) ($chat->msg ?? ''));
+        $body = $trimmedMsg !== ''
+            ? mb_strimwidth($trimmedMsg, 0, 120, '...')
+            : (self::MESSAGE_TYPE_LABELS[$chat->message_type] ?? 'لديك رسالة جديدة');
+
+        $this->firebaseService->sendToToken($user->device_token, $title, $body, [
+            'type'       => 'support_chat',
+            'message_id' => $chat->id,
+            'user_id'    => $targetUserId,
+            'deep_link'  => FirebaseNotificationService::buildDeepLink('support_chat'),
+        ]);
     }
 }

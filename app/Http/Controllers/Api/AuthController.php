@@ -779,8 +779,9 @@ class AuthController extends Controller
             if ($user != null) {
 
                 $user->update([
-                    'token' => null,
-                    'voip_token' => null,
+                    'token'        => null,
+                    'device_token' => null,
+                    'voip_token'   => null,
                 ]);
 
                 if ($lang == 'en') {

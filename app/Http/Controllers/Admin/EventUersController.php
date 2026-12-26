@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\WattsChat as WattsChatModel;
 use App\Services\EventInvitationService;
 use App\Services\EventReminderService;
+use App\Services\EventUsersFilterService;
 use App\Services\WhatsApp\CongratulationMessageService;
 use Carbon\Carbon;
 use DateTime;
@@ -179,14 +180,18 @@ class EventUersController extends Controller
   
         $event_id = $id;
 
-        $not_remember_users = EventReminderService::eligibleForReminderQuery((int) $event_id, 'all')
+        $not_remember_users_query = EventReminderService::eligibleForReminderQuery((int) $event_id, 'all')
             ->when($request->search, function ($q) use ($request) {
                 $search = $request->search;
                 $q->where(function ($sub) use ($search) {
                     $sub->where('name', 'like', "%{$search}%")
                         ->orWhere('mobile', 'like', "%{$search}%");
                 });
-            })
+            });
+
+        EventUsersFilterService::applyStatusFilter($not_remember_users_query, $request);
+
+        $not_remember_users = $not_remember_users_query
             ->paginate(20)
             ->withQueryString();
 
@@ -2379,7 +2384,7 @@ class EventUersController extends Controller
     public function all_invited_users(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
         ->when($request->search, function ($q) use ($request) {
 
             $search = $request->search;
@@ -2388,8 +2393,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
-        ->paginate(15);
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'كل المدعوين';
 
@@ -2427,7 +2435,7 @@ class EventUersController extends Controller
     public function event_qr_details(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
         ->where('scan', 'yes')
         ->when($request->search, function ($q) use ($request) {
 
@@ -2437,8 +2445,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
-        ->paginate(15);
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'كل المدعوين الذين اكدو الحضور (QR)';
 
@@ -2485,7 +2496,7 @@ class EventUersController extends Controller
     public function confirmed_event_details(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
         ->where('accept_count', ">", 0) 
         ->when($request->search, function ($q) use ($request) {
             $search = $request->search;
@@ -2493,8 +2504,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
-        ->paginate(15) 
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15) 
         ->withQueryString() 
         ->through(function($item) { 
             return [
@@ -2569,23 +2583,18 @@ class EventUersController extends Controller
     public function confirmed_users_web_chat(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        if($request->search){
-            $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
             ->where("send_type", "link")
-            ->where('qr_sent','yes') 
+            ->where('qr_sent', 'yes')
             ->where("accept_count", ">", 0)
             ->with("event:id,title")
-            ->where('mobile', 'like', "%{$request->search}%")
-            ->paginate(15);
-        }
-        else{
-            $data = EventUsers::where('event_id', $Item->id)
-            ->where("send_type", "link")
-            ->where('qr_sent','yes') 
-            ->where("accept_count", ">", 0)
-            ->with("event:id,title")
-            ->paginate(15);
-        }
+            ->when($request->search, function ($q) use ($request) {
+                $q->where('mobile', 'like', "%{$request->search}%");
+            });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'كل المدعوين الذين اكدوا الحضور من الشات الويب';
 
@@ -2641,7 +2650,7 @@ class EventUersController extends Controller
     public function not_attend_event_details(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
         ->where('status', 'not-attend')
         ->when($request->search, function ($q) use ($request) {
 
@@ -2651,8 +2660,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
-        ->paginate(15);
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'كل المدعوين الذين اعتذرو';
 
@@ -2686,7 +2698,7 @@ class EventUersController extends Controller
     public function hold_event_details(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
         ->where('status', 'hold')
         ->where('is_new_sent', 0)
         ->whereNull('is_sent')
@@ -2698,8 +2710,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
-        ->paginate(15);
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'كل المدعوين المنتظرين';
 
@@ -2743,15 +2758,14 @@ class EventUersController extends Controller
         $Item = Events::findOrFail($id);
 
         //$data = EventUsers::where('event_id',$Item->id)->where('status','failed')->get();
-        if($request->search){
-            $data = EventUsers::
+        $query = EventUsers::
             where('event_id', $Item->id)
-            ->where("accept_count", 0) 
+            ->where("accept_count", 0)
             ->where('status', "!=", 'not-attend')
-            ->where(function($query) { 
+            ->where(function ($query) {
                 $query->where('is_new_sent', "!=", 0)
                 ->orWhere('status', "!=", 'hold')
-                ->orWhereNotNull('is_sent'); 
+                ->orWhereNotNull('is_sent');
             })
             ->when($request->search, function ($q) use ($request) {
                 $search = $request->search;
@@ -2759,21 +2773,11 @@ class EventUersController extends Controller
                     $sub->where('name', 'like', "%$search%")
                         ->orWhere('mobile', 'like', "%$search%");
                 });
-            })
-            ->paginate(15);
-        }
-        else{
-            $data = EventUsers::
-            where('event_id', $Item->id)
-            ->where('status', "!=", 'not-attend')
-            ->where("accept_count", 0) 
-            ->where(function($query) { 
-                $query->where('is_new_sent', "!=", 0)
-                ->orWhere('status', "!=", 'hold')
-                ->orWhereNotNull('is_sent'); 
-            })
-            ->paginate(15);
-        }
+            });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)->withQueryString();
 
         $title = 'لم يتم تاكيد الحضور';
 
@@ -2819,10 +2823,10 @@ class EventUersController extends Controller
     {
         $Item = Events::findOrFail($id);
 
-        $data = EventUsers::where('event_id', $Item->id)
+        $query = EventUsers::where('event_id', $Item->id)
             ->where('status', 'attend')
             ->whereNull('scan')
-            ->whereNull('is_refused')
+            ->whereNull('is_refused');
             /* ده الجزء السحري: بنقارن مجموع الـ users_count بالـ scan_count مباشرة في الداتابيز */
             // ->whereRaw('(SELECT COALESCE(SUM(users_count), 0) FROM event_users_actions WHERE event_users_actions.event_user_id = event_users.id) > scan_count')
             // ->when($request->search, function ($q) use ($request) {
@@ -2832,7 +2836,10 @@ class EventUersController extends Controller
             //             ->orWhere('mobile', 'like', "%$search%");
             //     });
             // })
-            ->paginate(15)
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)
             ->withQueryString()
             ->through(function($item) {
                 // الحسابات دي هتفضل زي ما هي عشان تتبعت في الـ JSON
@@ -2914,7 +2921,7 @@ class EventUersController extends Controller
   	public function qr_sent_event_details(Request $request, $id)
     {
         $Item = Events::findOrFail($id);
-        $data = EventUsers::
+        $query = EventUsers::
         where('event_id',$Item->id)
         ->where('qr_sent','yes')
         ->where("accept_count", ">", 0)
@@ -2926,11 +2933,14 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        })
+        });
         // ->where(function($query) {
         //     $query->whereRaw('(SELECT SUM(users_count) FROM event_users_actions WHERE event_users_actions.event_user_id = event_users.id) > 0');
         // })
-        ->paginate(15)
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)
         ->withQueryString() 
         ->through(function($item) { 
             return [
@@ -4051,7 +4061,7 @@ class EventUersController extends Controller
 
     public function faild_users(Request $request, $id){ 
         $Item = Events::findOrFail($id);
-        $data = EventUsers::
+        $query = EventUsers::
         where('event_id',$id)
         ->where('status','failed') 
         ->when($request->search, function ($q) use ($request) {
@@ -4060,8 +4070,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        }) 
-        ->paginate(15)
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)
         ->withQueryString() 
         ->through(function($item) { 
             return [
@@ -4112,7 +4125,7 @@ class EventUersController extends Controller
 
     public function is_remember(Request $request, $id){ 
         $Item = Events::findOrFail($id);
-        $data = EventUsers::
+        $query = EventUsers::
         where('event_id',$id)
         ->where('remember',1) 
         ->when($request->search, function ($q) use ($request) {
@@ -4121,8 +4134,11 @@ class EventUersController extends Controller
                 $sub->where('name', 'like', "%$search%")
                     ->orWhere('mobile', 'like', "%$search%");
             });
-        }) 
-        ->paginate(15)
+        });
+
+        EventUsersFilterService::applyStatusFilter($query, $request);
+
+        $data = $query->paginate(15)
         ->withQueryString() 
         ->through(function($item) { 
             return [

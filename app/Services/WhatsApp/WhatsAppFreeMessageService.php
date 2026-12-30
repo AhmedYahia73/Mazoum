@@ -584,6 +584,83 @@ class WhatsAppFreeMessageService
     }
 
     /**
+     * إرسال رسالة تفاعلية تحتوي على زر رابط مباشر (Interactive CTA URL Button)
+     */
+    public static function sendInteractiveCtaUrl(
+        string $to,
+        string $bodyText,
+        string $buttonText,
+        string $url,
+        ?string $phoneNumberId = null,
+        ?string $token = null,
+        ?string $headerText = null,
+        ?string $footerText = null
+    ): ResponseInterface {
+        $cleanTo = preg_replace('/[^0-9]/', '', $to);
+
+        $interactive = [
+            'type' => 'cta_url',
+            'body' => ['text' => mb_substr(trim($bodyText), 0, 1024)],
+            'action' => [
+                'name' => 'cta_url',
+                'parameters' => [
+                    'display_text' => mb_substr(trim($buttonText), 0, 20),
+                    'url' => trim($url),
+                ],
+            ],
+        ];
+
+        if (!empty($headerText)) {
+            $interactive['header'] = ['type' => 'text', 'text' => mb_substr(trim($headerText), 0, 60)];
+        }
+        if (!empty($footerText)) {
+            $interactive['footer'] = ['type' => 'text', 'text' => mb_substr(trim($footerText), 0, 60)];
+        }
+
+        return self::sendPayload([
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $cleanTo,
+            'type' => 'interactive',
+            'interactive' => $interactive,
+        ], $phoneNumberId, $token);
+    }
+
+    /**
+     * إرسال رسالة رسمية بتأكيد الحضور وزر مباشر لصفحة الباركود وتفاصيل المناسبة
+     */
+    public static function sendQrLinkMessage(
+        string $to,
+        string $eventDetailsUrl,
+        int|string $attendCount = 1,
+        ?string $userName = null,
+        ?string $eventTitle = null,
+        ?string $phoneNumberId = null,
+        ?string $token = null
+    ): ResponseInterface {
+        $cleanName = trim((string) $userName);
+        $greeting = $cleanName !== '' ? "ضيفنا الكريم {$cleanName}،\n" : "ضيفنا الكريم،\n";
+        $titlePart = !empty(trim((string) $eventTitle)) ? " لمناسبة:\n*" . trim((string) $eventTitle) . "*" : '';
+        $count = $attendCount ?: 1;
+
+        $body = "{$greeting}"
+              . "تم تأكيد حضوركم بنجاح{$titlePart}\n\n"
+              . "👥 عدد الضيوف المؤكد حضورهم: *{$count}*\n\n"
+              . "يمكنكم استعراض بطاقة الدخول (الباركود) وكتابة رسالة تهنئة لصاحب المناسبة عبر الزر أدناه، ونرجو إبراز الباركود عند الدخول.";
+
+        return self::sendInteractiveCtaUrl(
+            $to,
+            $body,
+            'للباركود اضغط هنا',
+            $eventDetailsUrl,
+            $phoneNumberId,
+            $token,
+            'بطاقة الدخول الإلكترونية',
+            'منصة معزوم للدعوات الإلكترونية'
+        );
+    }
+
+    /**
      * إرسال سؤال التهنئة بأزرار نعم / لا (بديل مجاني لـ send_congratulation_ar_new)
      */
     public static function sendCongratulationPromptMessage(

@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\WattsChat as WattsChatEvent;
+use App\Jobs\GenerateEventUserQrJob;
 use App\Models\Admin;
 use App\Models\CongratulationMessages;
 use App\Models\Desgins;
@@ -21,6 +22,7 @@ use App\Models\Setting;
 use App\Models\WattsChat as WattsChatModel;
 use App\Models\WebDesgins;
 use App\Services\PricingCurrencyService;
+use App\Services\QrCodeGeneratorService;
 use App\Services\WhatsApp\WhatsAppFreeMessageService;
 use Carbon\Carbon;
 use DateTime;
@@ -98,6 +100,16 @@ class HomeController extends Controller
         // استخراج قيمة الـ value والـ phone_number_id بسهولة وبدون أخطاء
         $value = data_get($data, 'entry.0.changes.0.value');
         $sentPhoneId = data_get($value, 'metadata.phone_number_id');
+
+        // منع معالجة نفس الرسالة الواردة مرتين (حماية من تكرار Webhook أو Retry من Meta)
+        $incomingMessageId = data_get($value, 'messages.0.id');
+        if (!empty($incomingMessageId)) {
+            $dedupKey = 'wa_webhook_msg_' . $incomingMessageId;
+            if (!Cache::add($dedupKey, true, 300) || WattsChatModel::where('message_id', $incomingMessageId)->exists()) {
+                Log::info("Webhook duplicate message skipped: {$incomingMessageId}");
+                return response()->json(['status' => 'ok', 'duplicate' => true], 200);
+            }
+        }
 
         if ($sentPhoneId) {
             $phone_numer_id = $sentPhoneId;
@@ -369,20 +381,38 @@ class HomeController extends Controller
             }
 
             $events_users = EventUsers::where('message_id', $message_id)->get();
-            if ($events_users->isEmpty() && $check_user_event) {
-                $events_users = collect([$check_user_event]);
-            }
 
             $chatRecordForReminder = WattsChatModel::where('message_id', $message_id)->first();
             $isReminderTemplate = ($chatRecordForReminder && in_array($chatRecordForReminder->template_name, ['car_msg3_', 'reminder'], true));
 
+            // تحديث حالة التوصيل (sent/delivered/read/failed) فقط لرسالة الدعوة الأساسية المحفوظة في event_users.message_id
+            // وبدون الكتابة فوق حالات الرد النهائية (attend / not-attend)
             foreach ($events_users as $user_event) {
-                $user_event->update([
-                    'status' => $status,
+                $updateData = [
                     'log' => json_encode($data),
                     'error_title' => $error_title ?? $user_event->error_title,
                     'error' => $error_details ?? $user_event->error,
-                ]);
+                ];
+
+                if (!in_array($user_event->status, ['attend', 'not-attend'], true)) {
+                    $updateData['status'] = $status;
+                }
+
+                if ($status === 'delivered') {
+                    $updateData['is_delivered'] = 'yes';
+                }
+
+                if ($status === 'read') {
+                    $updateData['is_read'] = 'yes';
+                }
+
+                if ($status === 'failed') {
+                    $updateData['remember'] = 0;
+                    $updateData['is_delivered'] = null;
+                    Log::warning("❌ Webhook: فشل وصول الرسالة وتم تصفير remember=0 | EventUser ID: {$user_event->id} | الرقم: {$recipientPhone} | الكود: {$error_code} | السبب: {$error_title}");
+                }
+
+                $user_event->update($updateData);
 
                 EventUserLogs::create([
                     'log' => json_encode($data),
@@ -393,28 +423,16 @@ class HomeController extends Controller
                     'error_title' => $error_title,
                     'error_details' => $error_details,
                 ]);
+            }
 
-                if ($status === 'delivered') {
-                    $user_event->update(['is_delivered' => 'yes']);
-                }
-
-                if ($status === 'read') {
-                    $user_event->update(['is_read' => 'yes']);
-                }
-
-                // عند فشل وصول الرسالة (بسبب بلوك، رقم غير متاح، إلخ): تصفير التذكير فوراً
-                if ($status === 'failed') {
-                    $user_event->update([
-                        'remember'     => 0,
-                        'is_delivered' => null,
-                    ]);
-                    Log::warning("❌ Webhook: فشل وصول الرسالة وتم تصفير remember=0 | EventUser ID: {$user_event->id} | الرقم: {$recipientPhone} | الكود: {$error_code} | السبب: {$error_title}");
-                }
-
-                // تأكيد التذكير (remember = 1) فقط عند وصول رسالة التذكير car_msg3_ فعلياً لجهاز المستخدم
-                if ($isReminderTemplate && ($status === 'delivered' || $status === 'read')) {
-                    $user_event->update(['remember' => 1]);
-                    Log::info("✅ Webhook: تم تأكيد وصول رسالة التذكير للعميل (remember = 1) | EventUser ID: {$user_event->id} | الرقم: {$recipientPhone} | Message ID: {$message_id}");
+            // معالجة حالة التذكير (car_msg3_ / reminder) بشكل مستقل دون تعديل event_users.status
+            if ($isReminderTemplate && $check_user_event) {
+                if ($status === 'delivered' || $status === 'read') {
+                    $check_user_event->update(['remember' => 1]);
+                    Log::info("✅ Webhook: تم تأكيد وصول رسالة التذكير للعميل (remember = 1) | EventUser ID: {$check_user_event->id} | الرقم: {$recipientPhone} | Message ID: {$message_id}");
+                } elseif ($status === 'failed') {
+                    $check_user_event->update(['remember' => 0]);
+                    Log::warning("❌ Webhook: فشل وصول رسالة التذكير وتم تصفير remember=0 | EventUser ID: {$check_user_event->id} | الرقم: {$recipientPhone} | Message ID: {$message_id}");
                 }
             }
 
@@ -454,7 +472,7 @@ class HomeController extends Controller
         }
         $contextId = data_get($value, 'messages.0.context.id');
 
-        if ($buttonPayload) {
+        if ($buttonPayload && !$is_invitation_sent) {
             $message_id = $contextId ?? data_get($value, 'messages.0.id');
             $status = $buttonPayload;
 
@@ -522,74 +540,18 @@ class HomeController extends Controller
 
                 // أداء الزر: تأكيد الحضور (مع أو بدون QR)
                 if ($status === 'attend' && $event) {
-                    $user_event->update(['is_accepted' => 'yes']);
-
                     if ($event->showing_qr === 'yes') {
-                        $this->createNotification($user_event, 'accept_event');
                         $available = min(max(1, (int)$user_event->users_count), 10);
 
                         if ($available == 1) {
-                            $user_event->update([
-                                'accept_count' => 1,
-                                'confirmed_at' => now(),
-                                'status'       => 'attend',
-                            ]);
-
-                            EventUserActions::updateOrCreate(
-                                ['event_id' => $user_event->event_id, 'event_user_id' => $user_event->id, 'action' => 'accept_event'],
-                                ['mobile' => $user_event->mobile, 'users_count' => 1]
-                            );
-
-                            $uu_id = $this->unique_uu_id();
-                            $image_name = $uu_id . '-test-qr.png';
-
-                            Qr_Code::updateOrCreate(
-                                ['event_user_id' => $user_event->id],
-                                ['event_id' => $user_event->event_id, 'qr' => $image_name, 'uu_id' => $uu_id, 'counter' => 0]
-                            );
-
-                            $this->update_qr($event, $uu_id, $user_event, $image_name);
-
-                            $template_name = 'wedding_data_v2_ar';
-                            $url_image = asset('qr_code/' . $image_name);
-
-                            $qrSent = false;
-                            try {
-                                $response = WhatsAppFreeMessageService::sendQrCodeMessage($to, $url_image, 1, $user_event->name, $phone_numer_id, $token);
-                                if ($response && $response->getStatusCode() == 200) {
-                                    $body = json_decode($response->getBody()->getContents(), true);
-                                    $qrMessageId = $body['messages'][0]['id'] ?? null;
-                                    if (!empty($qrMessageId)) {
-                                        $qrSent = true;
-                                        $user_event->update(['qr_sent' => 'yes']);
-                                        log_sent_watts_message($to, $template_name, $qrMessageId, $user_event->name, $phone_numer_id);
-                                        EventUserLogs::create([
-                                            'log' => "تم ارسال ال QR Code",
-                                            'event_id' => $user_event->event_id,
-                                            'event_user_id' => $user_event->id,
-                                            'message_id' => $user_event->message_id,
-                                            'status' => 'attend',
-                                        ]);
-                                    }
-                                }
-                            } catch (\Throwable $e) {
-                                Log::error("Send free QR code error in attend (available==1): " . $e->getMessage());
-                            }
-
-                            if ($qrSent) {
-                                usleep(300000);
-                                $template_name2 = 'send_congratulation_ar_new';
-                                try {
-                                    $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($to, $phone_numer_id, $token);
-                                    if ($response2 && $response2->getStatusCode() == 200) {
-                                        $body2 = json_decode($response2->getBody()->getContents(), true);
-                                        log_sent_watts_message($to, $template_name2, $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
-                                    }
-                                } catch (\Throwable $e) {
-                                    Log::error("Send free send_congratulation_ar_new Error in attend (available==1): " . $e->getMessage());
-                                }
-                            }
+                            $this->confirmAttendanceAndSendQrLink($user_event, $event, 1, $to, $phone_numer_id, $token);
                         } else {
+                            $user_event->update([
+                                'is_accepted' => 'yes',
+                                'status' => 'attend',
+                            ]);
+                            $this->createNotification($user_event, 'accept_event');
+
                             $template_name6 = 'flow_' . $available;
                             try {
                                 $response6 = WhatsAppFreeMessageService::sendAttendeesCountSelectionMessage($to, $available, $phone_numer_id, $token);
@@ -602,6 +564,10 @@ class HomeController extends Controller
                             }
                         }
                     } else {
+                        $user_event->update([
+                            'is_accepted' => 'yes',
+                            'status' => 'attend',
+                        ]);
                         $template_name2 = 'send_congratulation_ar_new';
                         try {
                             $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($to, $phone_numer_id, $token);
@@ -699,10 +665,8 @@ class HomeController extends Controller
                     }
                 }
 
-                // تحديث حالة المعازيم (تجنب تغيير الحالة للأزرار التفاعلية مثل التهاني والاعتذار والردود)
-                if (!in_array($status, ['location', 'yes-congrato', 'no-congrato', 'yes-apologize', 'no-apologize', 'reply__message', 'price_quote'])) {
-                    $user_event->update(['status' => $status]);
-                } elseif ($status === 'location') {
+                // تسجيل طلب الموقع فقط دون تغيير status لأزرار تفاعلية أخرى
+                if ($status === 'location') {
                     $user_event->update(['get_location' => 'yes']);
                 }
             } else {
@@ -752,69 +716,14 @@ class HomeController extends Controller
                 })->orderByDesc('id')->first();
 
                 if ($user_event) {
-                    $event = $user_event->event;
-
-                    $user_event->update([
-                        'accept_count' => $users_count,
-                        'is_accepted' => 'yes',
-                        'confirmed_at' => now(),
-                        'status' => 'attend',
-                    ]);
-
-                    EventUserActions::updateOrCreate(
-                        ['event_id' => $user_event->event_id, 'event_user_id' => $user_event->id, 'action' => 'accept_event'],
-                        ['mobile' => $user_event->mobile, 'users_count' => $users_count]
+                    $this->confirmAttendanceAndSendQrLink(
+                        $user_event,
+                        $user_event->event,
+                        $users_count,
+                        $mobile,
+                        $phone_numer_id,
+                        $token
                     );
-
-                    $this->createNotification($user_event, 'accept_event');
-
-                    if ($event?->showing_qr === 'yes') {
-                        $uu_id = $this->unique_uu_id();
-                        $image_name = $uu_id . '-test-qr.png';
-
-                        Qr_Code::updateOrCreate(
-                            ['event_user_id' => $user_event->id],
-                            ['event_id' => $user_event->event_id, 'qr' => $image_name, 'uu_id' => $uu_id, 'counter' => 0]
-                        );
-
-                        $this->update_qr($event, $uu_id, $user_event, $image_name);
-
-                        $template_name = 'wedding_data90';
-                        $url_image = asset('qr_code/' . $image_name);
-
-                        $qrSent = false;
-                        try {
-                            $response = WhatsAppFreeMessageService::sendQrCodeMessage($mobile, $url_image, $users_count, $user_event->name, $phone_numer_id, $token);
-                            if ($response && $response->getStatusCode() == 200) {
-                                $body = json_decode($response->getBody()->getContents(), true);
-                                if (!empty($body['messages'][0]['id'])) {
-                                    $qrSent = true;
-                                    $user_event->update(['qr_sent' => 'yes']);
-                                }
-                            }
-                        } catch (\Throwable $e) {
-                            Log::error("Send free QR Code Error in nfm_reply: " . $e->getMessage());
-                        }
-
-                        if ($qrSent) {
-                            usleep(300000);
-                            try {
-                                $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
-                                if ($response2 && $response2->getStatusCode() == 200) {
-                                    $body2 = json_decode($response2->getBody()->getContents(), true);
-                                    log_sent_watts_message($mobile, 'send_congratulation_ar_new', $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
-                                }
-                            } catch (\Throwable $e) {
-                                Log::error("Send send_congratulation_ar_new Error in nfm_reply: " . $e->getMessage());
-                            }
-                        }
-                    } else {
-                        try {
-                            WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
-                        } catch (\Throwable $e) {
-                            Log::error("Send congratulation prompt error in nfm_reply: " . $e->getMessage());
-                        }
-                    }
                 }
             }
         }
@@ -829,6 +738,7 @@ class HomeController extends Controller
             $customerPhone = preg_replace('/[^0-9]/', '', $textFrom);
 
             $cleanIncoming = trim($textBody);
+            $handledSpecialText = false;
             if (in_array($cleanIncoming, ['reply__message', 'price_quote'])) {
                 try {
                     $replyMsg = ($cleanIncoming === 'price_quote')
@@ -843,8 +753,10 @@ class HomeController extends Controller
                     Log::error("Send free {$cleanIncoming} Error from text in webhook: " . $e->getMessage());
                 }
                 $is_invitation_sent = true;
+                $handledSpecialText = true;
             }
 
+            if (!$handledSpecialText) {
             $user_event = EventUsers::where(function ($q) use ($customerPhone, $textFrom) {
                 $q->where('mobile', $textFrom)
                   ->orWhere('mobile', $customerPhone)
@@ -960,6 +872,7 @@ class HomeController extends Controller
                         Log::error("Error sending message template to {$textFrom}: " . $e->getMessage());
                     }
                 }
+            }
             }
         }
 
@@ -1094,72 +1007,92 @@ class HomeController extends Controller
         }
 
         // تحديد الأعداد بالأرقام (1 إلى 10)
-        if (in_array((string)$status, array_map('strval', range(1, 10)))) {
-            $usersCount = (int)$status;
-            $user_event->update([
-                'is_accepted' => 'yes',
-                'confirmed_at' => now(),
-                'status' => 'attend',
-                'accept_count' => $usersCount
-            ]);
-
-            EventUserActions::updateOrCreate(
-                ['event_id' => $user_event->event_id, 'event_user_id' => $user_event->id, 'action' => 'accept_event'],
-                ['mobile' => $user_event->mobile, 'users_count' => $usersCount]
+        if ($user_event && in_array((string)$status, array_map('strval', range(1, 10)))) {
+            $this->confirmAttendanceAndSendQrLink(
+                $user_event,
+                $user_event->event,
+                (int)$status,
+                $mobile,
+                $phone_numer_id,
+                $token
             );
+        }
+    }
 
-            $this->createNotification($user_event, 'accept_event');
+    /**
+     * تأكيد حضور الضيف، توليد صورة الباركود في الخلفية، وإرسال رسالة رسمية بزر رابط الباركود
+     */
+    private function confirmAttendanceAndSendQrLink(
+        EventUsers $user_event,
+        ?Events $event,
+        int $usersCount,
+        string $to,
+        ?string $phone_numer_id,
+        ?string $token
+    ): void {
+        if (empty($user_event->code)) {
+            $user_event->code = EventUsers::generateUniqueCode();
+        }
 
-            $requiresQr = ($user_event->event?->showing_qr === 'yes');
-            $qrSent = false;
+        $user_event->update([
+            'accept_count' => $usersCount,
+            'is_accepted'  => 'yes',
+            'confirmed_at' => now(),
+            'status'       => 'attend',
+            'code'         => $user_event->code,
+        ]);
 
-            if ($requiresQr) {
-                $uu_id = $this->unique_uu_id();
-                $image_name = $uu_id . '-test-qr.png';
+        EventUserActions::updateOrCreate(
+            ['event_id' => $user_event->event_id, 'event_user_id' => $user_event->id, 'action' => 'accept_event'],
+            ['mobile' => $user_event->mobile, 'users_count' => $usersCount]
+        );
 
-                Qr_Code::create([
-                    'event_user_id' => $user_event->id,
-                    'event_id' => $user_event->event_id,
-                    'qr' => $image_name,
-                    'uu_id' => $uu_id,
-                    'counter' => 0
-                ]);
+        $this->createNotification($user_event, 'accept_event');
 
-                $this->update_qr($user_event->event, $uu_id, $user_event, $image_name);
-                $url_image = asset('qr_code/' . $image_name);
+        if ($event?->showing_qr === 'yes') {
+            // توليد صورة الباركود وحفظها في جدول qr_code في الخلفية
+            GenerateEventUserQrJob::dispatchInBackground($user_event->id);
 
-                try {
-                    $response = WhatsAppFreeMessageService::sendQrCodeMessage($mobile, $url_image, $usersCount, $user_event->name, $phone_numer_id, $token);
+            $eventDetailsUrl = 'https://www.mazoominvitations.com/event-details/' . $user_event->code;
 
-                    if ($response && $response->getStatusCode() == 200) {
-                        $body = json_decode($response->getBody()->getContents(), true);
-                        $qrMessageId = $body['messages'][0]['id'] ?? null;
-                        if (!empty($qrMessageId)) {
-                            $qrSent = true;
-                            $user_event->update(['qr_sent' => 'yes']);
-                            EventUserLogs::create([
-                                'log' => "تم ارسال ال QR Code",
-                                'event_id' => $user_event->event_id,
-                                'event_user_id' => $user_event->id,
-                                'message_id' => $user_event->message_id,
-                                'status' => 'attend',
-                            ]);
-                        }
+            try {
+                $response = WhatsAppFreeMessageService::sendQrLinkMessage(
+                    $to,
+                    $eventDetailsUrl,
+                    $usersCount,
+                    $user_event->name,
+                    $event->title,
+                    $phone_numer_id,
+                    $token
+                );
+
+                if ($response && $response->getStatusCode() == 200) {
+                    $body = json_decode($response->getBody()->getContents(), true);
+                    $qrMessageId = $body['messages'][0]['id'] ?? null;
+                    if (!empty($qrMessageId)) {
+                        $user_event->update(['qr_sent' => 'yes']);
+                        log_sent_watts_message($to, 'qr_event_details_link', $qrMessageId, $user_event->name, $phone_numer_id);
+                        EventUserLogs::create([
+                            'log' => "تم ارسال رابط بطاقة الدخول والباركود: {$eventDetailsUrl}",
+                            'event_id' => $user_event->event_id,
+                            'event_user_id' => $user_event->id,
+                            'message_id' => $user_event->message_id,
+                            'status' => 'attend',
+                        ]);
                     }
-                } catch (\Throwable $e) {
-                    Log::error("handleContactActions send QR error: " . $e->getMessage());
                 }
+            } catch (\Throwable $e) {
+                Log::error("Send QR event-details CTA link error: " . $e->getMessage());
             }
-
-            if (!$requiresQr || $qrSent) {
-                if ($requiresQr) {
-                    usleep(300000);
+        } else {
+            try {
+                $response2 = WhatsAppFreeMessageService::sendCongratulationPromptMessage($to, $phone_numer_id, $token);
+                if ($response2 && $response2->getStatusCode() == 200) {
+                    $body2 = json_decode($response2->getBody()->getContents(), true);
+                    log_sent_watts_message($to, 'send_congratulation_ar_new', $body2['messages'][0]['id'] ?? null, $user_event->name, $phone_numer_id);
                 }
-                try {
-                    WhatsAppFreeMessageService::sendCongratulationPromptMessage($mobile, $phone_numer_id, $token);
-                } catch (\Throwable $e) {
-                    Log::error("handleContactActions congratulation prompt error: " . $e->getMessage());
-                }
+            } catch (\Throwable $e) {
+                Log::error("Send congratulation prompt error: " . $e->getMessage());
             }
         }
     } 
@@ -1866,300 +1799,12 @@ class HomeController extends Controller
 
     private function unique_uu_id()
     {
-        $uu_id = random_int(10000, 99999);
-
-        while (Qr_Code::where('uu_id', $uu_id)->exists()) {
-            $uu_id = random_int(10000, 99999);
-        }
-
-        return $uu_id;
+        return app(QrCodeGeneratorService::class)->uniqueUuId();
     }
 
-
-    private function update_qr($event,$uu_id,$user_event,$image_name) {
-
-        $color = $this->hexToRgb($event->color);
-
-        $name_qr      = $event->name_qr;
-        $number_qr    = $event->number_qr;
-        $qr_height    = $event->qr_height;
-        $qr_width     = $event->qr_width;
-        $qr_x         = $event->qr_x;
-        $qr_y         = $event->qr_y;
-        $image_height = $event->image_height;
-        $image_width  = $event->image_width;
-        $text_color   = $event->text_color ?: '#000';
-
-        if ($event->getRawOriginal('image') != null && file_exists(public_path('images/' . $event->getRawOriginal('image')))) {
-
-            $image_name  = $uu_id . '-test-qr.png';
-            $link        = asset('scan-qr/' . $uu_id);
-            $qr_tmp_path = public_path('qr_code/tmp_' . $image_name);
-            $final_path  = public_path('qr_code/' . $image_name);
-
-            $qr_size = ($qr_width > 0 && $qr_height > 0) ? $qr_width : 300;
-
-            QrCode::format('png')
-                ->size($qr_size)
-                ->color($color[0], $color[1], $color[2])
-                ->backgroundColor(0, 0, 0, 0)
-                ->generate($link, $qr_tmp_path);
-
-            $background = Image::make(public_path('images/' . $event->getRawOriginal('image')));
-
-            if ($image_width > 0 && $image_height > 0) {
-                $background->resize($image_width, $image_height);
-            }
-
-            $qr = Image::make($qr_tmp_path);
-
-            // if ($qr_width > 0 && $qr_height > 0) {
-            //     $qr->resize($qr_width, $qr_height);
-            // }
-
-            // // origin: bottom-right — qr_x/qr_y = pixels from bottom-right corner
-            // if ($qr_x > 0 || $qr_y > 0) {
-            //     $x = $background->width()  - $qr->width()  - $qr_x;
-            //     $y = $background->height() - $qr->height() - $qr_y;
-            // } else {
-            //     $x = intval(($background->width()  - $qr->width())  / 2);
-            //     $y = intval(($background->height() - $qr->height()) / 2);
-            // }
-
-            // $background->insert($qr, 'top-left', $x, $y);
-            
-            if ($qr_width > 0 && $qr_height > 0) {
-                $qr->resize($qr_width, $qr_height);
-            }
-
-            // تعديل نقطة البداية (Origin) لتكون Top-Left مباشرة
-            if ($qr_x > 0 || $qr_y > 0) {
-                $x = $qr_x; 
-                $y = $qr_y;
-            } else {
-                $x = intval(($background->width()  - $qr->width())  / 2);
-                $y = intval(($background->height() - $qr->height()) / 2);
-            }
-
-            $background->insert($qr, 'top-left', $x, $y);
-
-            $font_path = public_path('font/Tajawal-Regular.ttf');
-            if (!file_exists($font_path)) {
-                $font_path = base_path('resources/fonts/Tajawal-Regular.ttf');
-            }
-            if (!file_exists($font_path)) {
-                $font_path = base_path('resources/fonts/DroidArabicKufiRegular.ttf');
-            }
-
-            $Arabic  = new \ArPHP\I18N\Arabic('Glyphs');
-            $name    = $Arabic->utf8Glyphs($user_event->name);
-            $Arabic2 = new \ArPHP\I18N\Arabic('Glyphs');
-            $name2   = $Arabic2->utf8Glyphs('عدد الضيوف ' . $user_event->users_count);
-
-            $suit_num = $user_event->suit_num ?? null;
-            if (!empty($suit_num) && $suit_num != '0' && $suit_num != 0) {
-                $Arabic3 = new \ArPHP\I18N\Arabic('Glyphs');
-                $name3   = $Arabic3->utf8Glyphs('رقم الكرسى ' . $suit_num);
-            }
-
-            $space_below = $background->height() - ($y + $qr->height());
-            $font_size   = 20;
-            $line_step   = 25;
-            $margin_top  = 15;
-            $active_lines = ($name_qr ? 1 : 0) + (($number_qr && $user_event->users_count > 1) ? 1 : 0) + (isset($name3) ? 1 : 0);
-
-            if ($active_lines > 0 && $space_below < ($active_lines * $line_step + $margin_top)) {
-                $margin_top = max(2, intval($margin_top * 0.3));
-                $available_for_lines = $space_below - $margin_top - 2;
-                if ($available_for_lines > 0) {
-                    $line_step = max(11, intval($available_for_lines / $active_lines));
-                    $font_size = max(10, intval($line_step * 0.75));
-                }
-            }
-
-            $center_x = intval($background->width() / 2);
-            $text_y   = $y + $qr->height() + $margin_top;
-
-            if ($name_qr) {
-                $background->text($name, $center_x, $text_y, function ($font) use ($font_path, $font_size, $text_color) {
-                    $font->file($font_path);
-                    $font->size($font_size);
-                    $font->color($text_color);
-                    $font->align('center');
-                    $font->valign('top');
-                });
-                $text_y += $line_step;
-            }
-
-            if ($number_qr && $user_event->users_count > 1) {
-                $background->text($name2, $center_x, $text_y, function ($font) use ($font_path, $font_size, $text_color) {
-                    $font->file($font_path);
-                    $font->size($font_size);
-                    $font->color($text_color);
-                    $font->align('center');
-                    $font->valign('top');
-                });
-                $text_y += $line_step;
-            }
-
-            if (isset($name3)) {
-                $background->text($name3, $center_x, $text_y, function ($font) use ($font_path, $font_size, $text_color) {
-                    $font->file($font_path);
-                    $font->size($font_size);
-                    $font->color($text_color);
-                    $font->align('center');
-                    $font->valign('top');
-                }); 
-            }
-
-            $background->save($final_path, 100);
-
-            if (file_exists($qr_tmp_path)) {
-                unlink($qr_tmp_path);
-            }
-
-        }
-        else {
-            // ==========================================
-            // 1. إعدادات المسارات
-            // ==========================================
-            $bg           = public_path('qr-image-v10.jpg'); // تأكد من اسم صورة الخلفية الفارغة
-            $link         = asset('scan-qr/' . $uu_id);
-            $qr_tmp_name  = 'tmp_qr_' . time() . '.png';
-            $qr_tmp_path  = public_path('qr_code/' . $qr_tmp_name);
-            $final_path   = public_path('qr_code/' . $image_name);
-
-            // ==========================================
-            // 2. إعدادات الخطوط
-            // ==========================================
-            $arabic_font = public_path('font/DroidArabicKufiRegular.ttf');
-            if (!file_exists($arabic_font)) {
-                $arabic_font = base_path('resources/fonts/DroidArabicKufiRegular.ttf');
-            }
-            $number_font = public_path('font/timr45w.ttf');
-            if (!file_exists($number_font)) {
-                $number_font = $arabic_font;
-            }
- 
-            // ==========================================
-            // 3. إعدادات الأبعاد والإحداثيات
-            // ==========================================
-            $qr_size        = 450; // حجم الباركود
-            $y_title        = 580; // الارتفاع الخاص باسم المناسبة 
-            $y_tickets      = 900; // الارتفاع الخاص برقم المقعد وعدد الدعوات
-            $x_left_ticket  = 600; // العرض الخاص برقم المقعد 
-            $x_right_ticket = 1430; // العرض الخاص بعدد الدعوات 
-            $y_mobile       = 1120; // الارتفاع الخاص برقم الموبايل
-            $y_datetime     = 1200; // الارتفاع الخاص بالتاريخ والوقت
-            $y_qr           = 1270; // الارتفاع الخاص بمكان الباركود
-
-            // ==========================================
-            // 4. إنشاء الباركود
-            // ==========================================
-            QrCode::format('png')
-                ->size($qr_size)
-                ->color($color[0], $color[1], $color[2])
-                ->backgroundColor(255, 255, 255, 0) // خلفية بيضاء
-                ->margin(1)
-                ->generate($link, $qr_tmp_path);
-
-            // ==========================================
-            // 5. دمج البيانات على الصورة
-            // ==========================================
-            $img = Image::make($bg);
-            $center_x = intval($img->width() / 2);
-
-            
-            // الخط الجديد للأرقام والإنجليزية (Times New Roman)
-            $number_font = public_path('font/timr45w.ttf'); 
-            $datetime_font = public_path('font/Tajawal-Regular.ttf');
-            if (!file_exists($datetime_font)) {
-                $datetime_font = base_path('resources/fonts/Tajawal-Regular.ttf');
-            }
-            if (!file_exists($datetime_font)) {
-                $datetime_font = $arabic_font;
-            }
-            // أ- إضافة عنوان المناسبة (Event Title)
-            // أ- إضافة عنوان المناسبة (Event Title)
-            if (!empty(trim($event->name ?? ''))) {
-                $title_text = trim($event->name);
-                $Arabic = new \ArPHP\I18N\Arabic('Glyphs');
-                $title_text = $Arabic->utf8Glyphs($title_text);
-
-                $img->text($title_text, $center_x, $y_title, function ($font) use ($arabic_font) {
-                    $font->file($arabic_font);
-                    $font->size(50);
-                    $font->color('#fff'); 
-                    $font->align('center');
-                    $font->valign('middle');
-                });
-            }
-
-            // ب- إضافة رقم المقعد (في حالة أنه لا يساوي 0)
-            if (isset($user_event->suit_num) && $user_event->suit_num != 0) {
-                $img->text($user_event->suit_num, $x_left_ticket, $y_tickets, function ($font) use ($number_font) {
-                    $font->file($number_font);
-                    $font->size(90); 
-                    $font->color('#000000');
-                    $font->align('center');
-                    $font->valign('middle');
-                });
-            }
-
-            // ج- إضافة عدد الدعوات
-            if (isset($user_event->accept_count)) {
-                $img->text($user_event->accept_count, $x_right_ticket, $y_tickets, function ($font) use ($number_font) {
-                    $font->file($number_font);
-                    $font->size(90);
-                    $font->color('#000000');
-                    $font->align('center');
-                    $font->valign('middle');
-                });
-            }
-
-            // د- إضافة رقم الموبايل
-            if (isset($user_event->mobile)) {
-                $img->text($user_event->mobile, $center_x, $y_mobile, function ($font) use ($number_font) {
-                    $font->file($number_font);
-                    $font->size(90);
-                    $font->color('#000');
-                    $font->align('center');
-                    $font->valign('middle');
-                });
-            }
-
-            // هـ- إضافة التاريخ والوقت
-            if (isset($event->date) && isset($event->time)) {
-                $time_formatted = $event->time;
-                if (!empty($event->time) && ($timestamp = strtotime($event->time)) !== false) {
-                    $period = date('a', $timestamp) ;
-                    $Arabic = new \ArPHP\I18N\Arabic('Glyphs');
-                    $time_formatted = date('h:i', $timestamp) . ' ' . $Arabic->utf8Glyphs($period);
-                }
-                $datetime = $event->date . ' ' . $time_formatted;
-                $img->text($datetime, $center_x, $y_datetime, function ($font) use ($datetime_font) {
-                    $font->file($datetime_font);
-                    $font->size(50);
-                    $font->color('#000000');
-                    $font->align('center');
-                    $font->valign('middle');
-                });
-            }
-
-            // و- إضافة صورة الباركود في المنتصف
-            $img->insert($qr_tmp_path, 'top', 0, $y_qr);
-
-            // ==========================================
-            // 6. حفظ الصورة النهائية وتنظيف الملفات المؤقتة
-            // ==========================================
-            $img->save($final_path, 100);
-
-            if (file_exists($qr_tmp_path)) {
-                unlink($qr_tmp_path);
-            }
-
-            return $final_path;
-        }
+    private function update_qr($event, $uu_id, $user_event, $image_name)
+    {
+        return app(QrCodeGeneratorService::class)->renderQrImage($event, $uu_id, $user_event, $image_name);
     }
 
 

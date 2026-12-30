@@ -614,7 +614,7 @@ class WhatsAppFreeMessageService
             $interactive['header'] = ['type' => 'text', 'text' => mb_substr(trim($headerText), 0, 60)];
         }
         if (!empty($footerText)) {
-            $interactive['footer'] = ['type' => 'text', 'text' => mb_substr(trim($footerText), 0, 60)];
+            $interactive['footer'] = ['text' => mb_substr(trim($footerText), 0, 60)];
         }
 
         return self::sendPayload([

@@ -911,7 +911,11 @@ class HomeController extends Controller
                     'from' => $from,
                 ]);
 
-                WattsChatEvent::dispatch($chatMessage);
+                try {
+                    WattsChatEvent::dispatch($chatMessage);
+                } catch (\Throwable $e) {
+                    Log::warning('WattsChatEvent broadcast failed in webhook: ' . $e->getMessage());
+                }
             }
         }
 

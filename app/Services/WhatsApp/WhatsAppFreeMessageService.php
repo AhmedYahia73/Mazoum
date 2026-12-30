@@ -638,7 +638,7 @@ class WhatsAppFreeMessageService
         ?string $phoneNumberId = null,
         ?string $token = null
     ): ResponseInterface {
-        $body = "يمكنكم استعراض بطاقة الدخول (الباركود) وكتابة رسالة تهنئة لصاحب المناسبة عبر الزر أدناه، ونرجو إبراز الباركود عند الدخول.\n\u{200F}";
+        $body = "*قم بتحميل بطاقة الدخول الخاصة بالمناسبة*\n\u{200F}";
 
         return self::sendInteractiveCtaUrl(
             $to,
@@ -648,7 +648,7 @@ class WhatsAppFreeMessageService
             $phoneNumberId,
             $token,
             'بطاقة الدخول الإلكترونية',
-            'منصة معزوم للدعوات الإلكترونية'
+            'منصة معـزوم ⬇️'
         );
     }
 

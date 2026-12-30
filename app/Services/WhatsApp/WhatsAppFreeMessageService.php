@@ -638,15 +638,7 @@ class WhatsAppFreeMessageService
         ?string $phoneNumberId = null,
         ?string $token = null
     ): ResponseInterface {
-        $cleanName = trim((string) $userName);
-        $greeting = $cleanName !== '' ? "ضيفنا الكريم {$cleanName}،\n" : "ضيفنا الكريم،\n";
-        $titlePart = !empty(trim((string) $eventTitle)) ? " لمناسبة:\n*" . trim((string) $eventTitle) . "*" : '';
-        $count = $attendCount ?: 1;
-
-        $body = "{$greeting}"
-              . "تم تأكيد حضوركم بنجاح{$titlePart}\n\n"
-              . "👥 عدد الضيوف المؤكد حضورهم: *{$count}*\n\n"
-              . "يمكنكم استعراض بطاقة الدخول (الباركود) وكتابة رسالة تهنئة لصاحب المناسبة عبر الزر أدناه، ونرجو إبراز الباركود عند الدخول.";
+        $body = "يمكنكم استعراض بطاقة الدخول (الباركود) وكتابة رسالة تهنئة لصاحب المناسبة عبر الزر أدناه، ونرجو إبراز الباركود عند الدخول.\n\u{200F}";
 
         return self::sendInteractiveCtaUrl(
             $to,

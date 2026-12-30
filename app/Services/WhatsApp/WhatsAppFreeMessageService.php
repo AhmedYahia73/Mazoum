@@ -647,7 +647,7 @@ class WhatsAppFreeMessageService
             $eventDetailsUrl,
             $phoneNumberId,
             $token,
-            'بطاقة الدخول الإلكترونية',
+            null,
             'منصة معـزوم ⬇️'
         );
     }

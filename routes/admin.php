@@ -202,6 +202,22 @@ Route::post('point_images/{id}', 'PointImageController@update')->name('admin.poi
 Route::put('point_images/{id}', 'PointImageController@update');
 Route::delete('point_images/{id}', 'PointImageController@destroy')->name('admin.point_images.destroy');
 
+// Portfolios (Previous Works)
+Route::get('portfolios', 'PortfolioController@index')->name('admin.portfolios.index');
+Route::get('portfolios/{id}', 'PortfolioController@show')->name('admin.portfolios.show');
+Route::post('portfolios', 'PortfolioController@store')->name('admin.portfolios.store');
+Route::post('portfolios/{id}', 'PortfolioController@update')->name('admin.portfolios.update');
+Route::put('portfolios/{id}', 'PortfolioController@update');
+Route::delete('portfolios/{id}', 'PortfolioController@destroy')->name('admin.portfolios.destroy');
+
+// Mazoum Services
+Route::get('mazoum_services', 'MazoumServiceController@index')->name('admin.mazoum_services.index');
+Route::get('mazoum_services/{id}', 'MazoumServiceController@show')->name('admin.mazoum_services.show');
+Route::post('mazoum_services', 'MazoumServiceController@store')->name('admin.mazoum_services.store');
+Route::post('mazoum_services/{id}', 'MazoumServiceController@update')->name('admin.mazoum_services.update');
+Route::put('mazoum_services/{id}', 'MazoumServiceController@update');
+Route::delete('mazoum_services/{id}', 'MazoumServiceController@destroy')->name('admin.mazoum_services.destroy');
+
 // Wallet Charges
 Route::get('wallet_charges/pending', 'WalletChargeController@pending')->name('admin.wallet_charges.pending');
 Route::get('wallet_charges/history', 'WalletChargeController@history')->name('admin.wallet_charges.history');

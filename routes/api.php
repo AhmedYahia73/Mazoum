@@ -429,5 +429,8 @@ Route::match(['get', 'post'], 'test_interactive_template', 'Admin\ExtraTemplateC
 
 Route::get('time_zones', 'Admin\CountryController@time_zones');
 Route::get('point_images', 'Api\PointImageController@index');
+Route::get('portfolios', 'Api\PortfolioController@index');
+Route::get('mazoum_services', 'Api\MazoumServiceController@index');
+Route::get('mazoum_services/{id}', 'Api\MazoumServiceController@show');
 Route::post('send-custom-media-message', [EventUersController::class, 'send_custom_media_message']);
 Route::post('send-media-message', [EventUersController::class, 'send_custom_media_message']);

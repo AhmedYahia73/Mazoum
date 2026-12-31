@@ -270,7 +270,8 @@ class EventReminderService
                     $userPhoneNumberId,
                     $token,
                     $url_button,
-                    $emit
+                    $emit,
+                    $phone_numer_id
                 );
             } else {
                 $sent = self::sendViaUltraMsg(
@@ -328,7 +329,8 @@ class EventReminderService
         $phoneNumberId,
         ?string $token,
         string $urlButton,
-        callable $emit
+        callable $emit,
+        $fallbackPhoneNumberId = null
     ): bool {
         try {
             if ($templateName === 'reminder') {
@@ -361,6 +363,31 @@ class EventReminderService
             $bodyRaw    = $response ? (string) $response->getBody() : '';
             $bodyData   = json_decode($bodyRaw, true);
 
+            // إذا كان القالب غير موجود على رقم المستخدم (132001) وكان للحدث رقم مختلف، أعد المحاولة برقم الحدث
+            $errorCode = $bodyData['error']['code'] ?? null;
+            if ($statusCode != 200
+                && (int) $errorCode === 132001
+                && !empty($fallbackPhoneNumberId)
+                && (string) $fallbackPhoneNumberId !== (string) $phoneNumberId
+            ) {
+                $emit('warning', "⚠️ [{$eventUser->id}] القالب {$templateName} غير موجود على phone_numer_id={$phoneNumberId} (132001) - إعادة المحاولة برقم الحدث {$fallbackPhoneNumberId}");
+                return self::sendViaMeta(
+                    $event,
+                    $eventUser,
+                    $to,
+                    $templateName,
+                    $language,
+                    $urlImage,
+                    $formattedTime,
+                    $dateWithDay,
+                    $fallbackPhoneNumberId,
+                    $token,
+                    $urlButton,
+                    $emit,
+                    null
+                );
+            }
+
             if ($statusCode == 200) {
                 $sentMessageId = $bodyData['messages'][0]['id'] ?? null;
 
@@ -383,14 +410,14 @@ class EventReminderService
                     'phone_numer_id' => $phoneNumberId,
                 ]);
 
-                $emit('info', "📤 [{$eventUser->id}] تم قبول الطلب من ميتا للرقم {$to} (Message ID: {$sentMessageId}) - بانتظار تأكيد التسليم عبر الـ Webhook");
+                $emit('info', "📤 [{$eventUser->id}] تم قبول الطلب من ميتا للرقم {$to} (phone_numer_id: {$phoneNumberId}, Message ID: {$sentMessageId}) - بانتظار تأكيد التسليم عبر الـ Webhook");
                 return true;
             }
 
             $errorMsg     = $bodyData['error']['message'] ?? $bodyRaw;
             $errorDetails = $bodyData['error']['error_data']['details'] ?? '';
             $eventUser->update(['status' => 'failed-v2', 'remember' => 0]);
-            $emit('error', "❌ [{$eventUser->id}] فشل الإرسال من ميتا للرقم {$to} (HTTP {$statusCode}): {$errorMsg} | {$errorDetails}");
+            $emit('error', "❌ [{$eventUser->id}] فشل الإرسال من ميتا للرقم {$to} (phone_numer_id: {$phoneNumberId}, HTTP {$statusCode}): {$errorMsg} | {$errorDetails}");
             return false;
         } catch (\Exception $e) {
             $eventUser->update(['status' => 'failed-v2', 'remember' => 0]);

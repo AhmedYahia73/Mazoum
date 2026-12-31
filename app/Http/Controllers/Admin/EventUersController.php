@@ -880,6 +880,7 @@ class EventUersController extends Controller
                                     ]);
 
                                 } else {
+                                    \App\Services\EventReminderService::releaseReminderLock($user_event->id);
                                     $user_event->update([
                                         'status' => 'failed-v2',
                                     ]);
@@ -909,6 +910,7 @@ class EventUersController extends Controller
                                         'remember' => 1,
                                     ]);
                                 } else {
+                                    \App\Services\EventReminderService::releaseReminderLock($user_event->id);
                                     // dd('not ok',$api);
                                     $errors = $errors + 1;
                                 }

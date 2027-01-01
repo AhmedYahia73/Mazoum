@@ -321,9 +321,14 @@ class SessionManager {
         });
 
         const updatedChat = meta.chats.get(jid);
+        const existingMediaUrl = existingIdx >= 0 ? (list[existingIdx]?.media_url || null) : null;
+        const existingMediaPath = existingIdx >= 0 ? (list[existingIdx]?.media_path || null) : null;
         let mediaFields = {};
         if (mediaUrl) {
             mediaFields.media_url = mediaUrl;
+        } else if (existingMediaUrl) {
+            mediaFields.media_url = existingMediaUrl;
+            if (existingMediaPath) mediaFields.media_path = existingMediaPath;
         } else if (isLive && ['image', 'video', 'audio', 'document', 'sticker'].includes(type)) {
             const downloaded = await downloadAndSaveMedia(meta.sock, logger, rawMsg, rawMsg.key.id);
             if (downloaded) {
@@ -499,11 +504,11 @@ class SessionManager {
         });
 
         sock.ev.on('messages.upsert', async ({ messages, type }) => {
-            const isLive = type === 'notify';
+            const shouldProcessMediaAndChat = type === 'notify' || type === 'append';
             const parsed = [];
             const touchedChats = new Map();
             for (const m of messages) {
-                const item = await this.pushMessage(meta, m, { isLive });
+                const item = await this.pushMessage(meta, m, { isLive: shouldProcessMediaAndChat });
                 if (item) {
                     parsed.push(item);
                     for (const rJid of this.getRelatedJids(meta, item.jid)) {
@@ -515,7 +520,7 @@ class SessionManager {
             if (parsed.length > 0) {
                 this.emitEvent(sessionId, 'messages.upsert', { type, messages: parsed });
             }
-            if (isLive && touchedChats.size > 0) {
+            if (shouldProcessMediaAndChat && touchedChats.size > 0) {
                 this.emitEvent(sessionId, 'chats.upsert', { chats: Array.from(touchedChats.values()) });
             }
         });
@@ -803,7 +808,19 @@ class SessionManager {
         }
 
         const sent = await meta.sock.sendMessage(jid, content);
-        return this.pushMessage(meta, sent, { isLive: true, mediaUrl: mediaUrl || null });
+        const formatted = await this.pushMessage(meta, sent, { isLive: true, mediaUrl: mediaUrl || null });
+        if (formatted) {
+            this.emitEvent(sessionId, 'messages.upsert', { type: 'notify', messages: [formatted] });
+            const touchedChats = [];
+            for (const rJid of this.getRelatedJids(meta, formatted.jid)) {
+                const c = meta.chats.get(rJid);
+                if (c) touchedChats.push(c);
+            }
+            if (touchedChats.length > 0) {
+                this.emitEvent(sessionId, 'chats.upsert', { chats: touchedChats });
+            }
+        }
+        return formatted;
     }
 
     async markRead(sessionId, jidOrPhone, messageIds = []) {

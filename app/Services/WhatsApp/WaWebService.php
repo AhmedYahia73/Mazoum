@@ -478,6 +478,10 @@ class WaWebService
             }
         }
 
+        $existingMessage = WaWebMessage::where('wa_web_session_id', $session->id)
+            ->where('message_id', $messageId)
+            ->first();
+
         $mediaUrl = $msg['media_url'] ?? null;
         if (empty($mediaUrl) && !empty($msg['media_path'])) {
             $mediaUrl = asset($msg['media_path']);
@@ -494,6 +498,9 @@ class WaWebService
                 file_put_contents($targetDir . DIRECTORY_SEPARATOR . $fileName, $decoded);
                 $mediaUrl = asset('uploads/wa_web/' . $fileName);
             }
+        }
+        if (empty($mediaUrl) && $existingMessage && !empty($existingMessage->media_url)) {
+            $mediaUrl = $existingMessage->media_url;
         }
 
         WaWebMessage::updateOrCreate(

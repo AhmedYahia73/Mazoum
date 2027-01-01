@@ -180,8 +180,11 @@ class EventUersController extends Controller
     public function not_remeber_users(Request $request, $id) {
   
         $event_id = $id;
+        $event = Events::find($event_id);
+        $fallbackPhoneNumber = $event ? EventInvitationService::getPhoneNumber($event->phone_setting_id) : null;
 
         $not_remember_users_query = EventReminderService::eligibleForReminderQuery((int) $event_id, 'all')
+            ->with('new_setting:id,phone_number')
             ->when($request->search, function ($q) use ($request) {
                 $search = $request->search;
                 $q->where(function ($sub) use ($search) {
@@ -195,6 +198,13 @@ class EventUersController extends Controller
         $not_remember_users = $not_remember_users_query
             ->paginate(20)
             ->withQueryString();
+
+        $not_remember_users->getCollection()->transform(function ($row) use ($fallbackPhoneNumber) {
+            if (empty($row->phone_number)) {
+                $row->phone_number = optional($row->new_setting)->phone_number ?: $fallbackPhoneNumber;
+            }
+            return $row;
+        });
 
         return response()->json([
             'not_remember_users' => $not_remember_users, 
@@ -4212,8 +4222,9 @@ class EventUersController extends Controller
 
     public function is_remember(Request $request, $id){ 
         $Item = Events::findOrFail($id);
-        $query = EventUsers::
-        where('event_id',$id)
+        $fallbackPhoneNumber = EventInvitationService::getPhoneNumber($Item->phone_setting_id);
+        $query = EventUsers::with('new_setting:id,phone_number')
+        ->where('event_id',$id)
         ->where('remember',1) 
         ->when($request->search, function ($q) use ($request) {
             $search = $request->search;
@@ -4227,7 +4238,11 @@ class EventUersController extends Controller
 
         $data = $query->paginate(15)
         ->withQueryString() 
-        ->through(function($item) { 
+        ->through(function($item) use ($fallbackPhoneNumber) { 
+            $phoneNumber = !empty($item->phone_number)
+                ? $item->phone_number
+                : (optional($item->new_setting)->phone_number ?: $fallbackPhoneNumber);
+
             return [
                 "id" => $item->id,
                 "users_count" => $item->users_count, 
@@ -4236,6 +4251,7 @@ class EventUersController extends Controller
                 'message_id' => $item->message_id,
                 'name' => $item->name,
                 'mobile' => $item->mobile,
+                'phone_number' => $phoneNumber,
                 'status' => $item->status,
                 'scan' => $item->scan,
                 'scan_at' => $item->scan_at,

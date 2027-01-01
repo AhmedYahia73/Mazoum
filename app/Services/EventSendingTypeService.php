@@ -91,13 +91,19 @@ class EventSendingTypeService
     }
 
     /**
-     * Return a scoped Events query (including trashed when requested).
+     * Return a route-scoped Events query (including trashed when requested).
+     * Intentionally ignores request body/query sending_type so legacy POST /admin/events/{id}
+     * updates can change sending_type without causing a false 404.
      */
     public static function query(Request $request, bool $withTrashed = false): Builder
     {
         $query = $withTrashed ? Events::withTrashed() : Events::query();
+        $scope = self::resolveRouteScope($request);
+        if ($scope !== null) {
+            $query->where('sending_type', $scope);
+        }
 
-        return self::applyScope($query, $request);
+        return $query;
     }
 
     /**

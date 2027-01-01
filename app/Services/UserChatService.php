@@ -439,10 +439,12 @@ class UserChatService
 
         return [
             'user' => $user ? [
-                'id'     => $user->id,
-                'name'   => $user->name,
-                'mobile' => $user->mobile,
-                'email'  => $user->email,
+                'id'           => $user->id,
+                'name'         => $user->name,
+                'mobile'       => $user->mobile,
+                'email'        => $user->email,
+                'is_paid'      => $user->is_paid,
+                'payment_type' => $user->payment_type,
             ] : null,
             'disappearing_seconds' => $disappearingSeconds !== null ? (int) $disappearingSeconds : null,
             'messages'             => $messages,
@@ -518,6 +520,8 @@ class UserChatService
                 'name'               => $u->name,
                 'mobile'             => $u->mobile,
                 'email'              => $u->email,
+                'is_paid'            => $u->is_paid,
+                'payment_type'       => $u->payment_type,
                 'unread_count'       => $u->unread_count,
                 'last_message'       => $preview,
                 'last_message_voice' => ($latestChat && !$isDeleted) ? $latestChat->resolveMediaUrl($latestChat->voice) : null,

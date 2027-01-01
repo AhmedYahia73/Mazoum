@@ -19,6 +19,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\WattsChat as WattsChatModel;
 use App\Services\EventReminderService;
+use App\Services\EventSendingTypeService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Testing\File;
 use Illuminate\Support\Facades\Http;
@@ -219,13 +220,16 @@ class EventsController extends Controller
         }
 
         // بداية الـ query
-        $query = Model::where('country_code', 'kw')
-                    ->where('is_open', 'yes')
+        $query = EventSendingTypeService::applyScope(
+            Model::where('country_code', 'kw')
+                    ->where('is_open', 'yes'),
+            $request
+        )
                     ->with("user:id,name,mobile", "employee:id,name", "employee_support:id,name")
                     ->select([
                         'id','title','address','file','user_id',
                         'first_name','last_name','date','time', 'image',
-                        'assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg',
+                        'assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg',
                         'is_reply_voice', 'employee_support_id'
                     ]);
 
@@ -264,8 +268,11 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $query = Model::where('country_code', 'sa')
-            ->where('is_open', 'yes')
+        $query = EventSendingTypeService::applyScope(
+            Model::where('country_code', 'sa')
+                ->where('is_open', 'yes'),
+            request()
+        )
             ->with('user:id,name', "employee:id,name", "employee_support:id,name");
 
 
@@ -298,6 +305,7 @@ class EventsController extends Controller
             'date',
             'time', 
             'assistant_id',
+            'sending_type',
             'send_type',
             'template_name',
             'template_type',
@@ -325,10 +333,13 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::where('country_code','kw')
-        ->with("user:id,name", "employee:id,name", "employee_support:id,name")->where('is_open','no')
+        $Item = EventSendingTypeService::applyScope(
+            Model::where('country_code','kw')
+                ->with("user:id,name", "employee:id,name", "employee_support:id,name")->where('is_open','no'),
+            request()
+        )
         ->get(['id','title','address', 'image', 'file','user_id',
-        'first_name' , 'last_name','date','time', 'assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+        'first_name' , 'last_name','date','time', 'assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
          
         return response()->json([
             "Items" => $Item
@@ -346,11 +357,14 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::where('country_code','kw')
-        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
-        ->where('is_open','current')
+        $Item = EventSendingTypeService::applyScope(
+            Model::where('country_code','kw')
+                ->with("user:id,name", "employee:id,name", "employee_support:id,name")
+                ->where('is_open','current'),
+            request()
+        )
         ->get(['id','title','address','file','user_id','first_name' , 
-        'last_name','date','time', 'image', 'assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+        'last_name','date','time', 'image', 'assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
          
         return response()->json([
             "Items" => $Item
@@ -367,11 +381,14 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::onlyTrashed()
-        ->with("user:id,name", "employee_support:id,name")->where('country_code','kw')->get([
+        $Item = EventSendingTypeService::applyScope(
+            Model::onlyTrashed()
+                ->with("user:id,name", "employee_support:id,name")->where('country_code','kw'),
+            request()
+        )->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+            'date','time', 'image', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "deleted_items" => $Item
@@ -390,12 +407,15 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::where('country_code','sa')
-        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
-        ->where('is_open','no')->get([
+        $Item = EventSendingTypeService::applyScope(
+            Model::where('country_code','sa')
+                ->with("user:id,name", "employee:id,name", "employee_support:id,name")
+                ->where('is_open','no'),
+            request()
+        )->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+            'date','time', 'image', 'assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "closed_events" => $Item
@@ -413,10 +433,13 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::where('country_code','sa')->where('is_open','current')
-        ->with("user:id,name", "employee:id,name", "employee_support:id,name")
+        $Item = EventSendingTypeService::applyScope(
+            Model::where('country_code','sa')->where('is_open','current')
+                ->with("user:id,name", "employee:id,name", "employee_support:id,name"),
+            request()
+        )
         ->get(['id','title','address','file','user_id',
-        'date','time', 'image', 'assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+        'date','time', 'image', 'assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
         
         return response()->json([
             "current_events" => $Item
@@ -433,12 +456,15 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = Model::onlyTrashed()
-        ->with("user:id,name", "employee_support:id,name")->where('country_code','sa')
+        $Item = EventSendingTypeService::applyScope(
+            Model::onlyTrashed()
+                ->with("user:id,name", "employee_support:id,name")->where('country_code','sa'),
+            request()
+        )
         ->get([
             'id','title','address','file',
             'user_id','first_name' , 'last_name',
-            'date','time', 'image', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
+            'date','time', 'image', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg', 'is_reply_voice', 'employee_support_id']);
        
         return response()->json([
             "sa_deleted_items" => $Item
@@ -448,7 +474,7 @@ class EventsController extends Controller
 
   	public function close_event($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->findOrFail($id);
 
         $Item->update(['is_open' => 'no']);
 
@@ -462,7 +488,7 @@ class EventsController extends Controller
 
     public function current_event($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->findOrFail($id);
 
         $Item->update(['is_open' => 'current']);
 
@@ -475,7 +501,7 @@ class EventsController extends Controller
 
   	public function un_close_event($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->findOrFail($id);
 
         $Item->update([
             'is_open' => 'yes', 
@@ -537,9 +563,10 @@ class EventsController extends Controller
         $Item = Model::withTrashed()->create($input);
 
         return response()->json([
-            "success"  => "You add data success",
-            "email"    => $scanEmployee->email,
-            "password" => $password,
+            "success"      => "You add data success",
+            "sending_type" => $Item->sending_type,
+            "email"        => $scanEmployee->email,
+            "password"     => $password,
         ]);
 
     }
@@ -552,7 +579,7 @@ class EventsController extends Controller
      */
     public function show($id)
     {
-        $Item = Model::withTrashed()->with('employee_support:id,name')->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->with('employee_support:id,name')->findOrFail($id);
 
         $event_user_ids = EventUserActions::where('event_id',$Item->id)->pluck('event_user_id')->toArray();
         $event_user_ids = array_unique($event_user_ids);
@@ -594,7 +621,7 @@ class EventsController extends Controller
 
     public function edit($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->findOrFail($id);
 
         $event_user_ids = EventUserActions::where('event_id',$Item->id)->pluck('event_user_id')->toArray();
         $event_user_ids = array_unique($event_user_ids);
@@ -1148,11 +1175,12 @@ class EventsController extends Controller
      */
     public function update(modelRequest $request, $id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query($request, true)->findOrFail($id);
         $Item->update($this->gteInput($request, $Item));
 
         return response()->json([
-            'success' => 'You update data success', 
+            'success'      => 'You update data success',
+            'sending_type' => $Item->fresh()->sending_type,
         ]);
     }
 
@@ -1164,7 +1192,7 @@ class EventsController extends Controller
      */
     public function destroy($id)
     {
-        $Item = Model::withTrashed()->findOrFail($id);
+        $Item = EventSendingTypeService::query(request(), true)->findOrFail($id);
 
       	$mobiles = EventUsers::where('event_id',$Item->id)->pluck('mobile')->toArray();
 
@@ -1187,7 +1215,7 @@ class EventsController extends Controller
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
         }
-        $events = Model::withTrashed()->whereIn('id', $request->items)->get();
+        $events = EventSendingTypeService::query($request, true)->whereIn('id', $request->items)->get();
         foreach ($events as $event) {
             $mobiles = EventUsers::where('event_id', $event->id)->pluck('mobile')->toArray();
             EventMessages::whereIn('mobile', $mobiles)->delete();
@@ -1206,7 +1234,7 @@ class EventsController extends Controller
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 400);
         }
-        $events = Model::whereIn('id', $request->items)->delete();
+        $events = EventSendingTypeService::query($request)->whereIn('id', $request->items)->delete();
         
         return response()->json(['success' => 'You delete data success']);
     }
@@ -1291,11 +1319,13 @@ class EventsController extends Controller
             $input['pdf'] = null;
         } 
 
+        $input = EventSendingTypeService::enforceInputScope($input, $request);
+
         return  $input;
     }
 
     public function delete_event($id){
-        $event = Model::withTrashed()
+        $event = EventSendingTypeService::query(request(), true)
         ->find($id);
         if(empty($event)){
             return response()->json([
@@ -1496,6 +1526,7 @@ class EventsController extends Controller
                 $query->where('is_open', $isOpen);
             }
         }
+        EventSendingTypeService::applyScope($query, $request);
         if ($onlySupport) {
             $query->where('employee_support_id', auth()->id());
         } elseif (auth()->check()) {
@@ -1508,7 +1539,7 @@ class EventsController extends Controller
             ->select([
                 'id','title','address','file','user_id',
                 'first_name','last_name','date','time', 'image',
-                'assistant_id', 'scan_assistant_id', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg',
+                'assistant_id', 'scan_assistant_id', 'sending_type', 'send_type', 'template_name', 'template_type', 'send_date', 'reminder_at', 'congratulation_msg',
                 'is_reply_voice', 'employee_support_id'
             ]);
 

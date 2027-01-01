@@ -13,6 +13,14 @@ class Events extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation()
+    {
+        $scope = \App\Services\EventSendingTypeService::resolveRouteScope($this);
+        if ($scope !== null) {
+            $this->merge(['sending_type' => $scope]);
+        }
+    }
+
     public function rules()
     {
         $method = $this->method();

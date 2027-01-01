@@ -255,6 +255,40 @@ Route::resource('web_desgins', 'WebDesginsController', [
     'except' => ['update'],
 ]);
 
+// Events separated by sending_type (new_send / old_send)
+foreach (['new_send', 'old_send'] as $sendingType) {
+    Route::prefix("events/{$sendingType}")
+        ->group(function () {
+            Route::get('/', 'EventsController@index');
+            Route::post('/', 'EventsController@store');
+            Route::get('create', 'EventsController@create');
+            Route::get('all_events', 'EventsController@all_events');
+            Route::get('support_events', 'EventsController@support_events');
+            Route::get('all_current_events', 'EventsController@all_current_events');
+            Route::get('all_closed_events', 'EventsController@all_closed_events');
+            Route::get('all_deleted_events', 'EventsController@all_deleted_events');
+            Route::get('sa-events', 'EventsController@sa_events');
+            Route::get('closed-events', 'EventsController@closed_events');
+            Route::get('current-events', 'EventsController@current_events');
+            Route::get('deleted-events', 'EventsController@deleted_events');
+            Route::get('sa-closed-events', 'EventsController@sa_closed_events');
+            Route::get('sa-current-events', 'EventsController@sa_current_events');
+            Route::get('sa-deleted-events', 'EventsController@sa_deleted_events');
+            Route::get('current-event/{id}', 'EventsController@current_event');
+            Route::get('close-event/{id}', 'EventsController@close_event');
+            Route::get('un-close-event/{id}', 'EventsController@un_close_event');
+            Route::post('delete_items', 'EventsController@delete_items');
+            Route::post('multi_delete', 'EventsController@multi_delete');
+            Route::delete('delete_event/{id}', 'EventsController@delete_event');
+            Route::get('destroy/{id}', 'EventsController@destroy');
+            Route::get('{id}/edit', 'EventsController@edit');
+            Route::get('{id}', 'EventsController@show');
+            Route::post('{id}', 'EventsController@update');
+            Route::match(['put', 'patch'], '{id}', 'EventsController@update');
+            Route::delete('{id}', 'EventsController@destroy');
+        });
+}
+
 // Events  
 Route::delete('events/voice_msgs/delete/{id}', 'EventsController@delete_voice_msgs');
 Route::get('events/voice_msgs/{id}', 'EventsController@voice_msgs');

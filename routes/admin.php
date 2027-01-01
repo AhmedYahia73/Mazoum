@@ -28,6 +28,7 @@ Route::prefix('wa_web')->group(function () {
     Route::post('sessions/{sessionKey}/pairing-code', 'AdminWaWebController@pairingCode');
     Route::get('sessions/{sessionKey}/status', 'AdminWaWebController@status');
     Route::post('sessions/{sessionKey}/logout', 'AdminWaWebController@logout');
+    Route::delete('sessions/{sessionKey}', 'AdminWaWebController@destroy');
     Route::get('sessions/{sessionKey}/chats', 'AdminWaWebController@chats');
     Route::get('sessions/{sessionKey}/chats/{jid}/messages', 'AdminWaWebController@messages');
     Route::post('sessions/{sessionKey}/messages/send', 'AdminWaWebController@send');

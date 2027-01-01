@@ -163,7 +163,7 @@ Content-Type: application/json
 ## 5. تسجيل الخروج من الجلسة (Logout)
 
 - **Endpoint:** `POST /admin/wa_web/sessions/{sessionKey}/logout`
-- **الشرح:** يفصل الجلسة من واتساب ويمسح ملفات المصادقة الخاصة بها على السيرفر، وتتحول حالتها إلى `disconnected`.
+- **الشرح:** يفصل الجلسة من واتساب ويمسح ملفات المصادقة الخاصة بها على السيرفر، وتتحول حالتها إلى `disconnected` مع بقاء سجل الجلسة والشاتات والرسائل في قاعدة البيانات.
 - **URL Params:**
   - `sessionKey` (string، مطلوب): معرّف الجلسة.
 - **Body:** لا يوجد.
@@ -182,6 +182,32 @@ Content-Type: application/json
   }
 }
 ```
+
+---
+
+## 5.1. حذف الجلسة نهائياً (Delete Session)
+
+- **Endpoint:** `DELETE /admin/wa_web/sessions/{sessionKey}`
+- **الشرح:** يفصل الجلسة من واتساب ويمسح ملفات المصادقة من سيرفر Node.js (best-effort)، ثم يحذف نهائياً سجل الجلسة من `wa_web_sessions` ومعه جميع الشاتات (`wa_web_chats`) والرسائل (`wa_web_messages`) المرتبطة بها.
+- **URL Params:**
+  - `sessionKey` (string، مطلوب): معرّف الجلسة.
+- **Body:** لا يوجد.
+- **Response (`200 OK`):**
+
+```json
+{
+  "status": true,
+  "http_code": 200,
+  "message": "Session deleted successfully",
+  "data": {
+    "session_key": "test_session_1",
+    "deleted": true,
+    "node_logout": true
+  }
+}
+```
+
+- **Error (`404 Not Found`):** لو الجلسة غير موجودة في قاعدة البيانات.
 
 ---
 

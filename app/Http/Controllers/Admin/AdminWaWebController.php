@@ -55,6 +55,12 @@ class AdminWaWebController extends Controller
         return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
     }
 
+    public function destroy($sessionKey)
+    {
+        $result = WaWebService::deleteSession($sessionKey);
+        return response()->json($result, $result['status'] ? 200 : ($result['http_code'] ?: 500));
+    }
+
     public function chats($sessionKey)
     {
         $result = WaWebService::getChats($sessionKey);

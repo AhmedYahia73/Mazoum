@@ -230,9 +230,47 @@ Content-Type: application/json
 }
 ```
 
-> **ملاحظة مهمة:**
-> الـ Endpoint ده يفصل الواتساب ويمسح ملفات الجلسة من السيرفر تماماً، لكن **السجل نفسه** في جدول `wa_web_sessions` (مع الشاتات والرسائل المحفوظة) يبقى موجوداً بحالة `status: "disconnected"`.
-> لا يوجد حالياً Endpoint من نوع `DELETE /admin/wa_web/sessions/{sessionKey}` لمسح السجل من قاعدة البيانات نفسها.
+> **ملاحظة:**
+> `POST /logout` يفصل الواتساب ويمسح ملفات الجلسة من السيرفر لكنه يُبقي سجل الجلسة في قاعدة البيانات بحالة `disconnected` مع الشاتات والرسائل.
+> لحذف الجلسة **نهائياً** من السيرفر وقاعدة البيانات معاً استخدم `DELETE /admin/wa_web/sessions/{sessionKey}` بالأسفل.
+
+---
+
+## 6. حذف الجلسة نهائياً من السيرفر وقاعدة البيانات (Delete Session)
+
+- **Endpoint:** `DELETE /admin/wa_web/sessions/{sessionKey}`
+- **الشرح:** يفصل الجلسة من واتساب ويمسح ملفات الربط من سيرفر Node.js (best-effort حتى لو الجلسة غير موجودة أو مفصولة مسبقاً على Node)، ثم **يحذف نهائياً** سجل الجلسة من جدول `wa_web_sessions` ومعه جميع الشاتات (`wa_web_chats`) والرسائل (`wa_web_messages`) المرتبطة بها.
+- **URL Params:**
+
+| المعامل | النوع | مطلوب؟ | الوصف |
+| :--- | :--- | :--- | :--- |
+| `sessionKey` | `string` | نعم | معرّف الجلسة المراد حذفها نهائياً |
+
+- **Body:** لا يوجد.
+- **Response (`200 OK`):**
+
+```json
+{
+  "status": true,
+  "http_code": 200,
+  "message": "Session deleted successfully",
+  "data": {
+    "session_key": "test_session_1",
+    "deleted": true,
+    "node_logout": true
+  }
+}
+```
+
+- **Error (`404 Not Found`):**
+
+```json
+{
+  "status": false,
+  "http_code": 404,
+  "message": "Session not found"
+}
+```
 
 ---
 
@@ -240,4 +278,5 @@ Content-Type: application/json
 
 1. `POST /admin/wa_web/sessions/{sessionKey}/pairing-code` ومعاه `{ "phone": "2010XXXXXXXX" }` ← اعرض `data.pairing_code`.
 2. اعمل Polling على `GET /admin/wa_web/sessions/{sessionKey}/status` كل 2–3 ثواني لحد ما `data.state === "connected"`.
-3. لفصل الرقم ومسح ملفات الجلسة: `POST /admin/wa_web/sessions/{sessionKey}/logout`.
+3. لفصل الرقم مع إبقاء سجل الجلسة والشاتات في DB: `POST /admin/wa_web/sessions/{sessionKey}/logout`.
+4. لحذف الجلسة نهائياً من السيرفر و DB (ومعها الشاتات والرسائل): `DELETE /admin/wa_web/sessions/{sessionKey}`.

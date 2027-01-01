@@ -124,6 +124,41 @@ class WaWebService
         ];
     }
 
+    public static function deleteSession(string $sessionKey): array
+    {
+        $session = WaWebSession::where('session_key', $sessionKey)->first();
+        if (!$session) {
+            return [
+                'status' => false,
+                'http_code' => 404,
+                'message' => 'Session not found',
+            ];
+        }
+
+        $nodeLogoutOk = false;
+        try {
+            $response = self::client()->post(self::baseUrl() . "/sessions/{$sessionKey}/logout");
+            $nodeLogoutOk = $response->successful();
+        } catch (\Throwable $e) {
+            $nodeLogoutOk = false;
+        }
+
+        $session->messages()->delete();
+        $session->chats()->delete();
+        $session->delete();
+
+        return [
+            'status' => true,
+            'http_code' => 200,
+            'message' => 'Session deleted successfully',
+            'data' => [
+                'session_key' => $sessionKey,
+                'deleted' => true,
+                'node_logout' => $nodeLogoutOk,
+            ],
+        ];
+    }
+
     public static function getChats(string $sessionKey): array
     {
         $session = WaWebSession::where('session_key', $sessionKey)->firstOrFail();

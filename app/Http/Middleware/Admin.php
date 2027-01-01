@@ -23,7 +23,12 @@ class Admin
                 return $next($request);
             }
             if (Auth::user()->role == "employee"){
-                if (Auth::user()->negotation_status && $request->is("admin/reservation", "admin/reservation/report")) {
+                if (
+                    Auth::user()->negotation_status
+                    && $request->is("admin/reservation", "admin/reservation/*")
+                    && !$request->is("admin/reservation/multi_delete", "admin/reservation/destroy/*", "admin/reservation/user-orders")
+                    && !$request->isMethod('DELETE')
+                ) {
                     return $next($request);
                 }
 

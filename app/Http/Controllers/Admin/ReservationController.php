@@ -31,7 +31,10 @@ class ReservationController extends Controller
                 return $next($request);
             }
 
-            if ($user && $user->role === 'employee' && $user->negotation_status && $request->is('admin/reservation', 'admin/reservation/report')) {
+            $allowedEmployeeActions = ['index', 'report', 'lists', 'create', 'store', 'show', 'edit', 'update'];
+            $action = optional($request->route())->getActionMethod();
+
+            if ($user && $user->role === 'employee' && $user->negotation_status && in_array($action, $allowedEmployeeActions, true)) {
                 return $next($request);
             }
 

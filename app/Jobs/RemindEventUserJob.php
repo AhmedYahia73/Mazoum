@@ -160,7 +160,7 @@ class RemindEventUserJob implements ShouldQueue
 
                 } else {
                     $eventUser->update([
-                        'status' => 'failed-v2',
+                        'remember' => 0,
                     ]);
                     Log::error("RemindEventUserJob: فشل الإرسال (old_send) - EventUser ID: {$this->eventUserId}");
                 }
@@ -168,7 +168,7 @@ class RemindEventUserJob implements ShouldQueue
             } catch (\Exception $e) {
                 Log::error("RemindEventUserJob: خطأ في الإرسال (old_send) - EventUser ID: {$this->eventUserId} - Error: {$e->getMessage()}");
                 $eventUser->update([
-                    'status' => 'failed-v2',
+                    'remember' => 0,
                 ]);
             }
 

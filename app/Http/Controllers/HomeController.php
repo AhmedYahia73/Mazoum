@@ -23,6 +23,7 @@ use App\Models\WattsChat as WattsChatModel;
 use App\Models\WebDesgins;
 use App\Services\PricingCurrencyService;
 use App\Services\QrCodeGeneratorService;
+use App\Services\WhatsApp\EventUserStatusGuardService;
 use App\Services\WhatsApp\WhatsAppFreeMessageService;
 use Carbon\Carbon;
 use DateTime;
@@ -383,46 +384,49 @@ class HomeController extends Controller
             $events_users = EventUsers::where('message_id', $message_id)->get();
 
             $chatRecordForReminder = WattsChatModel::where('message_id', $message_id)->first();
-            $isReminderTemplate = ($chatRecordForReminder && in_array($chatRecordForReminder->template_name, ['car_msg3_', 'reminder'], true));
+            $templateNameForStatus = $chatRecordForReminder?->template_name;
+            $isReminderTemplate = EventUserStatusGuardService::isReminderTemplate($templateNameForStatus);
+            $shouldUpdateEventUserStatus = EventUserStatusGuardService::shouldUpdateEventUserFromWebhookStatus($templateNameForStatus);
 
             // تحديث حالة التوصيل (sent/delivered/read/failed) فقط لرسالة الدعوة الأساسية المحفوظة في event_users.message_id
-            // وبدون الكتابة فوق حالات الرد النهائية (attend / not-attend)
-            foreach ($events_users as $user_event) {
-                $updateData = [
-                    'log' => json_encode($data),
-                    'error_title' => $error_title ?? $user_event->error_title,
-                    'error' => $error_details ?? $user_event->error,
-                ];
+            // وتجاهل الرسائل الثانوية (التذكير، الرد التلقائي، الرسائل المخصصة) وبدون الكتابة فوق attend/not-attend أو الرجوع لحالة أقدم
+            if ($shouldUpdateEventUserStatus) {
+                foreach ($events_users as $user_event) {
+                    $updateData = [
+                        'log' => json_encode($data),
+                        'error_title' => $error_title ?? $user_event->error_title,
+                        'error' => $error_details ?? $user_event->error,
+                    ];
 
-                if (!in_array($user_event->status, ['attend', 'not-attend'], true)) {
-                    $updateData['status'] = $status;
+                    if (EventUserStatusGuardService::canApplyDeliveryStatus($user_event->status, $status)) {
+                        $updateData['status'] = $status;
+                    }
+
+                    if ($status === 'delivered') {
+                        $updateData['is_delivered'] = 'yes';
+                    }
+
+                    if ($status === 'read') {
+                        $updateData['is_read'] = 'yes';
+                    }
+
+                    if ($status === 'failed') {
+                        $updateData['is_delivered'] = null;
+                        Log::warning("❌ Webhook: فشل وصول رسالة الدعوة | EventUser ID: {$user_event->id} | الرقم: {$recipientPhone} | الكود: {$error_code} | السبب: {$error_title}");
+                    }
+
+                    $user_event->update($updateData);
+
+                    EventUserLogs::create([
+                        'log' => json_encode($data),
+                        'event_id' => $user_event->event_id,
+                        'event_user_id' => $user_event->id,
+                        'message_id' => $message_id,
+                        'status' => $status,
+                        'error_title' => $error_title,
+                        'error_details' => $error_details,
+                    ]);
                 }
-
-                if ($status === 'delivered') {
-                    $updateData['is_delivered'] = 'yes';
-                }
-
-                if ($status === 'read') {
-                    $updateData['is_read'] = 'yes';
-                }
-
-                if ($status === 'failed') {
-                    $updateData['remember'] = 0;
-                    $updateData['is_delivered'] = null;
-                    Log::warning("❌ Webhook: فشل وصول الرسالة وتم تصفير remember=0 | EventUser ID: {$user_event->id} | الرقم: {$recipientPhone} | الكود: {$error_code} | السبب: {$error_title}");
-                }
-
-                $user_event->update($updateData);
-
-                EventUserLogs::create([
-                    'log' => json_encode($data),
-                    'event_id' => $user_event->event_id,
-                    'event_user_id' => $user_event->id,
-                    'message_id' => $message_id,
-                    'status' => $status,
-                    'error_title' => $error_title,
-                    'error_details' => $error_details,
-                ]);
             }
 
             // معالجة حالة التذكير (car_msg3_ / reminder) بشكل مستقل دون تعديل event_users.status
@@ -434,6 +438,16 @@ class HomeController extends Controller
                     $check_user_event->update(['remember' => 0]);
                     Log::warning("❌ Webhook: فشل وصول رسالة التذكير وتم تصفير remember=0 | EventUser ID: {$check_user_event->id} | الرقم: {$recipientPhone} | Message ID: {$message_id}");
                 }
+
+                EventUserLogs::create([
+                    'log' => json_encode($data),
+                    'event_id' => $check_user_event->event_id,
+                    'event_user_id' => $check_user_event->id,
+                    'message_id' => $message_id,
+                    'status' => $status,
+                    'error_title' => $error_title,
+                    'error_details' => $error_details,
+                ]);
             }
 
             Parking::where('message_id', $message_id)->update(['status' => $status]);
@@ -1293,36 +1307,46 @@ class HomeController extends Controller
             }
 
           	$events_users = EventUsers::where('message_id', $message_id)->get();
+            $chatRecordLegacy = WattsChatModel::where('message_id', $message_id)->first();
+            $isReminderLegacy = EventUserStatusGuardService::isReminderTemplate($chatRecordLegacy?->template_name);
+            $shouldUpdateLegacyStatus = EventUserStatusGuardService::shouldUpdateEventUserFromWebhookStatus($chatRecordLegacy?->template_name);
 
-          	foreach($events_users as $user_event) {
+            if ($shouldUpdateLegacyStatus) {
+                foreach($events_users as $user_event) {
+                    $legacyUpdateData = [ 'log' => json_encode($data) ];
+                    if (EventUserStatusGuardService::canApplyDeliveryStatus($user_event->status, $status)) {
+                        $legacyUpdateData['status'] = $status;
+                    }
+                    if($status == 'delivered') {
+                        $legacyUpdateData['is_delivered'] = 'yes';
+                    }
+                    if($status == 'read') {
+                        $legacyUpdateData['is_read'] = 'yes';
+                    }
+                    if($status == 'failed') {
+                        $legacyUpdateData['is_delivered'] = null;
+                    }
 
-            	$user_event->update([ 'status' => $status, 'log' => json_encode($data) ]);
+                    $user_event->update($legacyUpdateData);
 
-               	EventUserLogs::create([
-                	'log' => json_encode($data),
-                  	'event_id' => $user_event->event_id,
-                    'event_user_id' => $user_event->id,
-                    'message_id' => $message_id,
-                  	'status' => $status,
-                  	'error_title' => $error_title,
-                    'error_details' => $error_details,
-                ]);
-
-              	if($status == 'delivered') {
-                	$user_event->update([ 'is_delivered' => 'yes'  ]);
+                    EventUserLogs::create([
+                        'log' => json_encode($data),
+                        'event_id' => $user_event->event_id,
+                        'event_user_id' => $user_event->id,
+                        'message_id' => $message_id,
+                        'status' => $status,
+                        'error_title' => $error_title,
+                        'error_details' => $error_details,
+                    ]);
                 }
-
-              	if($status == 'read') {
-                	$user_event->update([ 'is_read' => 'yes'  ]);
-                }
-
-                if($status == 'failed') {
-                    $user_event->update([ 'remember' => 0, 'is_delivered' => null ]);
-                }
-
-                $chatRecordLegacy = WattsChatModel::where('message_id', $message_id)->first();
-                if ($chatRecordLegacy && in_array($chatRecordLegacy->template_name, ['car_msg3_', 'reminder'], true) && ($status == 'delivered' || $status == 'read')) {
-                    $user_event->update([ 'remember' => 1 ]);
+            } elseif ($isReminderLegacy) {
+                $reminderUser = $check_user_event ?: ($chatRecordLegacy && $chatRecordLegacy->event_user_id ? EventUsers::find($chatRecordLegacy->event_user_id) : null);
+                if ($reminderUser) {
+                    if ($status == 'delivered' || $status == 'read') {
+                        $reminderUser->update([ 'remember' => 1 ]);
+                    } elseif ($status == 'failed') {
+                        $reminderUser->update([ 'remember' => 0 ]);
+                    }
                 }
             }
 

@@ -391,12 +391,8 @@ class EventReminderService
             if ($statusCode == 200) {
                 $sentMessageId = $bodyData['messages'][0]['id'] ?? null;
 
-                // حفظ message_id فقط بدون وضع remember = 1
-                // تأكيد وصول التذكير (remember = 1) سيتم عبر الـ Webhook عند وصول delivered أو read
-                if ($sentMessageId) {
-                    $eventUser->update(['message_id' => $sentMessageId]);
-                }
-
+                // لا نعدّل event_users.message_id أو status لأن التذكير رسالة ثانوية
+                // تتبع التذكير (remember = 1 / 0) يتم عبر WattsChatModel.message_id + event_user_id في الـ Webhook
                 WattsChatModel::create([
                     'phone'          => $to,
                     'name'           => 'Admin',
@@ -416,11 +412,11 @@ class EventReminderService
 
             $errorMsg     = $bodyData['error']['message'] ?? $bodyRaw;
             $errorDetails = $bodyData['error']['error_data']['details'] ?? '';
-            $eventUser->update(['status' => 'failed-v2', 'remember' => 0]);
+            $eventUser->update(['remember' => 0]);
             $emit('error', "❌ [{$eventUser->id}] فشل الإرسال من ميتا للرقم {$to} (phone_numer_id: {$phoneNumberId}, HTTP {$statusCode}): {$errorMsg} | {$errorDetails}");
             return false;
         } catch (\Exception $e) {
-            $eventUser->update(['status' => 'failed-v2', 'remember' => 0]);
+            $eventUser->update(['remember' => 0]);
             $emit('error', "❌ [{$eventUser->id}] استثناء أثناء الإرسال (old_send) للرقم {$to}: {$e->getMessage()}");
             return false;
         }

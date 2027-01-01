@@ -860,11 +860,8 @@ class EventUersController extends Controller
                                     $data = json_decode($body, true);
                                     $sent_message_id = $data['messages'][0]['id'] ?? null;
 
-                                    $updateData = ['remember' => 1];
-                                    if ($sent_message_id) {
-                                        $updateData['message_id'] = $sent_message_id;
-                                    }
-                                    $user_event->update($updateData);
+                                    // التذكير رسالة ثانوية: لا نعدّل event_users.message_id أو status
+                                    $user_event->update(['remember' => 1]);
 
                                     $message = WattsChatModel::create([
                                         'phone'        => $to,
@@ -882,7 +879,7 @@ class EventUersController extends Controller
                                 } else {
                                     \App\Services\EventReminderService::releaseReminderLock($user_event->id);
                                     $user_event->update([
-                                        'status' => 'failed-v2',
+                                        'remember' => 0,
                                     ]);
                                 }
 
@@ -1201,18 +1198,7 @@ class EventUersController extends Controller
                                         "phone_numer_id" => $phone_numer_id,
                                     ]);
 
-                                    $user_event->update([
-                                        'status'    => 'sent',
-                                        'is_sent'   => 'yes',
-                                        'send_type' => 'meta',
-                                        'message_id'=> $sent_message_id,
-                                    ]);
-
                                 } else {
-                                    $user_event->update([
-                                        'status' => 'failed-v2',
-                                        "send_type" => "meta",
-                                    ]);
                                     $errors = $errors + 1;
                                 }
 

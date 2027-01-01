@@ -23,6 +23,10 @@ class Admin
                 return $next($request);
             }
             if (Auth::user()->role == "employee"){
+                if (Auth::user()->negotation_status && $request->is("admin/reservation/report")) {
+                    return $next($request);
+                }
+
                 $not_allowed = [
                     "admin/setting",
                     "admin/setting/*",

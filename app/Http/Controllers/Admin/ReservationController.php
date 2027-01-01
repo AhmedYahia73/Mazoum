@@ -25,14 +25,20 @@ class ReservationController extends Controller
         $this->reservationService = $reservationService;
 
         $this->middleware(function ($request, $next) {
-            if (!Auth::check() || Auth::user()->role !== 'admin') {
-                return response()->json([
-                    'status'  => false,
-                    'message' => 'Unauthorized',
-                ], 403);
+            $user = Auth::user();
+
+            if ($user && $user->role === 'admin') {
+                return $next($request);
             }
 
-            return $next($request);
+            if ($user && $user->role === 'employee' && $user->negotation_status && $request->is('admin/reservation/report')) {
+                return $next($request);
+            }
+
+            return response()->json([
+                'status'  => false,
+                'message' => 'Unauthorized',
+            ], 403);
         });
     }
 

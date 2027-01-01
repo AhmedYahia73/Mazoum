@@ -762,12 +762,63 @@ class EventUersController extends Controller
             'date' => 'required',
             'time' => 'required',
             'phone_setting_id' => 'required|exists:new_settings,id',
+            'reminder_at' => 'nullable|date',
+            'template_name' => 'nullable|in:car_msg3_,reminder',
         ]); 
         if ($validator->fails()) { // if Validate Make Error Return Message Error
             return response()->json([
                 'errors' => $validator->errors(),
             ],400);
         }   
+
+        // Scheduled mode: save remeber_at on eligible event_users so cron (events:remind-scheduled) sends at that datetime
+        if ($request->filled('reminder_at')) {
+            $reminderAt = Carbon::parse($request->input('reminder_at'))
+                ->setTimezone(config('app.timezone'))
+                ->format('Y-m-d H:i:s');
+            $templateName = $request->filled('template_name')
+                ? (string) $request->input('template_name')
+                : 'car_msg3_';
+
+            $ids = array_values(array_unique(array_filter(array_map('intval', array_column($request->users ?? [], 'id')))));
+            $users = Model::whereIn('id', $ids)->where('event_id', $request->event_id)->get();
+
+            $skippedIds = [];
+            $eligibleIds = [];
+
+            foreach ($users as $user) {
+                if (EventReminderService::hasBeenReminded($user)) {
+                    $skippedIds[] = $user->id;
+                } else {
+                    $eligibleIds[] = $user->id;
+                }
+            }
+
+            $scheduledCount = 0;
+            if (!empty($eligibleIds)) {
+                $scheduledCount = Model::whereIn('id', $eligibleIds)
+                    ->update([
+                        'remeber_at'        => $reminderAt,
+                        'reminder_template' => $templateName,
+                    ]);
+
+                foreach ($eligibleIds as $uid) {
+                    \Illuminate\Support\Facades\Cache::forget('remind_scheduled_attempted_' . $uid . '_' . $reminderAt);
+                }
+            }
+
+            return response()->json([
+                'status'          => true,
+                'mode'            => 'scheduled',
+                'message'         => 'تم جدولة التذكير بنجاح وسيتم الإرسال في الموعد المحدد',
+                'reminder_at'     => $reminderAt,
+                'template_name'   => $templateName,
+                'requested_count' => count($ids),
+                'scheduled_count' => $scheduledCount,
+                'skipped_count'   => count($skippedIds),
+                'skipped_ids'     => $skippedIds,
+            ], 200);
+        }
 
         $setting = Setting::first(); 
 

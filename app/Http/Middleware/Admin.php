@@ -26,7 +26,7 @@ class Admin
                 if (
                     Auth::user()->negotation_status
                     && $request->is("admin/reservation", "admin/reservation/*")
-                    && !$request->is("admin/reservation/multi_delete", "admin/reservation/destroy/*", "admin/reservation/user-orders")
+                    && !$request->is("admin/reservation/multi_delete", "admin/reservation/destroy/*")
                     && !$request->isMethod('DELETE')
                 ) {
                     return $next($request);

@@ -31,7 +31,7 @@ class ReservationController extends Controller
                 return $next($request);
             }
 
-            if ($user && $user->role === 'employee' && $user->negotation_status && $request->is('admin/reservation/report')) {
+            if ($user && $user->role === 'employee' && $user->negotation_status && $request->is('admin/reservation', 'admin/reservation/report')) {
                 return $next($request);
             }
 

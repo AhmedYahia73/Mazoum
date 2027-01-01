@@ -117,7 +117,7 @@ class AssistantController extends Controller
         $input = $request->only([
             'name', 'email', 'mobile', 'mobile_code', 'user_type',
             'salary', 'appointment_from', 'appointment_to',
-            "holiday", "negotation_status",
+            "holiday", "negotation_status", 'employee_gender',
         ]);
 
         if(isset($modelClass) ) {

@@ -23,7 +23,7 @@ class Admin
                 return $next($request);
             }
             if (Auth::user()->role == "employee"){
-                if (Auth::user()->negotation_status && $request->is("admin/reservation/report")) {
+                if (Auth::user()->negotation_status && $request->is("admin/reservation", "admin/reservation/report")) {
                     return $next($request);
                 }
 

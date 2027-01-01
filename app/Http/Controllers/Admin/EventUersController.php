@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\WattsChat as WattsChatModel;
 use App\Services\EventInvitationService;
 use App\Services\EventReminderService;
+use App\Services\EventUsersBulkResolverService;
 use App\Services\EventUsersFilterService;
 use App\Services\WhatsApp\CongratulationMessageService;
 use Carbon\Carbon;
@@ -248,6 +249,8 @@ class EventUersController extends Controller
         ]);
 
         try {
+            EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
             // تصفية المستخدمين المحددين فقط (الذين لديهم id) لتجنب أخطاء حقول الإدخال الإضافية
             if ($request->has('users') && is_array($request->users)) {
                 $filtered_users = array_filter($request->users, function($arr) {
@@ -257,8 +260,9 @@ class EventUersController extends Controller
             }
 
             $validator = Validator::make($request->all(), [ 
+                'all'                 => 'sometimes|boolean',
                 'event_id'            => 'required',
-                'users'               => 'required|array|min:1',
+                'users'               => 'required_unless:all,true,1|array|min:1',
                 'users.*.id'          => 'required',
                 'users.*.users_count' => 'required|numeric', 
                 'file_type'           => 'required',
@@ -652,9 +656,12 @@ class EventUersController extends Controller
 
   	// delete_selected_event_users
     public function delete_selected_event_users(Request $request) {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request, 'objects', true);
 
        $validator = Validator::make($request->all(), [ 
-            'users' => 'required|array',
+            'all' => 'sometimes|boolean',
+            'event_id' => 'required_if:all,true,1|exists:events,id',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required', 
         ]); 
         if ($validator->fails()) { // if Validate Make Error Return Message Error
@@ -732,11 +739,14 @@ class EventUersController extends Controller
 	// send_event_users
     public function remember_users_to_event(Request $request)
     {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'sending_type2' => 'required|in:old_send,new_send',
             'message2' => 'required',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required',
           	'file2'  => 'nullable',
             'date' => 'required',
@@ -1056,12 +1066,15 @@ class EventUersController extends Controller
     // // send_event_users
     public function send_custom_message(Request $request)
     {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'sending_type' => 'required|in:old_send,new_send',
             'message' => 'required',
             'file'  => 'nullable',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required',
             'phone_setting_id' => 'required|exists:new_settings,id',
             "type" => "in:image,pdf,video"
@@ -1518,10 +1531,12 @@ class EventUersController extends Controller
 
 
   	public function delete_event_users(Request $request) {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
 
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required',
         ]); 
         if ($validator->fails()) { // if Validate Make Error Return Message Error
@@ -1720,9 +1735,12 @@ class EventUersController extends Controller
   	// send_event_users
     public function send_event_users(Request $request)
     {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array', 
+            'users' => 'required_unless:all,true,1|array', 
             'users.*.id' => 'required|exists:event_users,id',
             'users.*.users_count' => 'required|numeric',
             'phone_setting_id' => 'required|exists:new_settings,id',
@@ -3440,10 +3458,13 @@ class EventUersController extends Controller
     // send_congratulation_messages
     public function send_congratulation_messages(Request $request)
     {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'sending_type' => 'required|in:old_send,new_send',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required',
             'phone_setting_id' => 'required|exists:new_settings,id',
         ]); 
@@ -4314,9 +4335,12 @@ class EventUersController extends Controller
     }
 
     public function send_invite_utility_msg(Request $request){
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request);
+
        $validator = Validator::make($request->all(), [
+            'all' => 'sometimes|boolean',
             'event_id' => 'required|exists:events,id',
-            'users' => 'required|array',
+            'users' => 'required_unless:all,true,1|array',
             'users.*.id' => 'required|exists:event_users,id',
             'users.*.count' => 'required|numeric',
         ]); 
@@ -4946,16 +4970,20 @@ class EventUersController extends Controller
      */
     public function send_custom_media_message(Request $request)
     {
+        EventUsersBulkResolverService::mergeAllUsersIfRequested($request, 'ids');
+
         $validator = Validator::make($request->all(), [
-            'type'    => 'required|in:video,pdf,image',
-            'users'   => 'required|array',
-            'users.*' => 'required|exists:event_users,id',
-            'param1'  => 'required',
-            'param2'  => 'required',
-            'param3'  => 'required',
-            'param4'  => 'required',
-            'param5'  => 'required',
-            'file'    => 'required',
+            'all'      => 'sometimes|boolean',
+            'event_id' => 'required_if:all,true,1|exists:events,id',
+            'type'     => 'required|in:video,pdf,image',
+            'users'    => 'required_unless:all,true,1|array',
+            'users.*'  => 'required|exists:event_users,id',
+            'param1'   => 'required',
+            'param2'   => 'required',
+            'param3'   => 'required',
+            'param4'   => 'required',
+            'param5'   => 'required',
+            'file'     => 'required',
         ]);
 
         if ($validator->fails()) {

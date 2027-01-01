@@ -64,6 +64,25 @@ class EventInvitationService
     }
 
     /**
+     * Resolve sender NewSetting record by phone_numer_id or phone_setting_id.
+     */
+    public static function resolveSenderSetting(?string $phoneNumberId, ?int $phoneSettingId = null): ?NewSetting
+    {
+        if ($phoneSettingId) {
+            $setting = NewSetting::find($phoneSettingId);
+            if ($setting) {
+                return $setting;
+            }
+        }
+
+        if (!empty($phoneNumberId)) {
+            return NewSetting::where('phone_numer_id', $phoneNumberId)->first();
+        }
+
+        return null;
+    }
+
+    /**
      * Send an invitation to a single EventUser record.
      *
      * @param  EventUsers  $userEvent

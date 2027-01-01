@@ -316,13 +316,22 @@ class HomeController extends Controller
                             $event->user?->decrement('balance', $user_event->users_count);
                         }
 
-                        $user_event->update([
+                        $senderSetting = \App\Services\EventInvitationService::resolveSenderSetting($phone_numer_id, $event->phone_setting_id);
+                        $userEventUpdate = [
                             'is_sent' => 'yes',
                             'sent_from' => 'dashboard',
                             'status' => 'sent',
                             'message_id' => $sent_message_id,
                             'send_type' => 'meta',
-                        ]);
+                        ];
+                        if ($senderSetting) {
+                            $userEventUpdate['new_seeting_id'] = $senderSetting->id;
+                            if (!empty($senderSetting->phone_number)) {
+                                $userEventUpdate['phone_number'] = $senderSetting->phone_number;
+                            }
+                        }
+
+                        $user_event->update($userEventUpdate);
 
                         WattsChatModel::create([
                             'phone' => $customerPhone,

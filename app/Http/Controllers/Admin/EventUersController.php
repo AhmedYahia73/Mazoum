@@ -2746,8 +2746,8 @@ class EventUersController extends Controller
         $Item = Events::findOrFail($id);
 
         //$data = EventUsers::where('event_id',$Item->id)->where('status','failed')->get();
-        $query = EventUsers::
-            where('event_id', $Item->id)
+        $query = EventUsers::with('new_setting:id,phone_number')
+            ->where('event_id', $Item->id)
             ->where("accept_count", 0)
             ->where('status', "!=", 'not-attend')
             ->where(function ($query) {
@@ -2766,6 +2766,13 @@ class EventUersController extends Controller
         EventUsersFilterService::applyStatusFilter($query, $request);
 
         $data = $query->paginate(15)->withQueryString();
+        $fallbackPhoneNumber = EventInvitationService::getPhoneNumber($Item->phone_setting_id);
+        $data->getCollection()->transform(function ($row) use ($fallbackPhoneNumber) {
+            if (empty($row->phone_number)) {
+                $row->phone_number = optional($row->new_setting)->phone_number ?: $fallbackPhoneNumber;
+            }
+            return $row;
+        });
 
         $title = 'لم يتم تاكيد الحضور';
 
@@ -2784,7 +2791,9 @@ class EventUersController extends Controller
         $Item = Events::findOrFail($id);
 
         //$data = EventUsers::where('event_id',$Item->id)->where('status','failed')->get();
-        $data = EventUsers::where('event_id', $Item->id)
+        $fallbackPhoneNumber = EventInvitationService::getPhoneNumber($Item->phone_setting_id);
+        $data = EventUsers::with('new_setting:id,phone_number')
+        ->where('event_id', $Item->id)
         //->whereIn('status', ['sent'])
         ->whereNull('is_accepted')
         ->whereNull('is_refused')
@@ -2792,7 +2801,13 @@ class EventUersController extends Controller
             $query->where('is_new_sent', 1)
                 ->orWhereNotNull('is_sent');
         })
-        ->get();
+        ->get()
+        ->map(function ($row) use ($fallbackPhoneNumber) {
+            if (empty($row->phone_number)) {
+                $row->phone_number = optional($row->new_setting)->phone_number ?: $fallbackPhoneNumber;
+            }
+            return $row;
+        });
 
         $title = 'لم يتم تاكيد الحضور';
 

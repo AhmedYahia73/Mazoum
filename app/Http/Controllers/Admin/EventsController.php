@@ -220,7 +220,7 @@ class EventsController extends Controller
         }
 
         // بداية الـ query
-        $query = EventSendingTypeService::applyScope(
+        $query = EventSendingTypeService::applyListFilters(
             Model::where('country_code', 'kw')
                     ->where('is_open', 'yes'),
             $request
@@ -268,7 +268,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $query = EventSendingTypeService::applyScope(
+        $query = EventSendingTypeService::applyListFilters(
             Model::where('country_code', 'sa')
                 ->where('is_open', 'yes'),
             request()
@@ -333,7 +333,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::where('country_code','kw')
                 ->with("user:id,name", "employee:id,name", "employee_support:id,name")->where('is_open','no'),
             request()
@@ -357,7 +357,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::where('country_code','kw')
                 ->with("user:id,name", "employee:id,name", "employee_support:id,name")
                 ->where('is_open','current'),
@@ -381,7 +381,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::onlyTrashed()
                 ->with("user:id,name", "employee_support:id,name")->where('country_code','kw'),
             request()
@@ -407,7 +407,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::where('country_code','sa')
                 ->with("user:id,name", "employee:id,name", "employee_support:id,name")
                 ->where('is_open','no'),
@@ -433,7 +433,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::where('country_code','sa')->where('is_open','current')
                 ->with("user:id,name", "employee:id,name", "employee_support:id,name"),
             request()
@@ -456,7 +456,7 @@ class EventsController extends Controller
             session()->put('admin_lang', 'ar');
         }
 
-        $Item = EventSendingTypeService::applyScope(
+        $Item = EventSendingTypeService::applyListFilters(
             Model::onlyTrashed()
                 ->with("user:id,name", "employee_support:id,name")->where('country_code','sa'),
             request()
@@ -1526,7 +1526,7 @@ class EventsController extends Controller
                 $query->where('is_open', $isOpen);
             }
         }
-        EventSendingTypeService::applyScope($query, $request);
+        EventSendingTypeService::applyListFilters($query, $request);
         if ($onlySupport) {
             $query->where('employee_support_id', auth()->id());
         } elseif (auth()->check()) {

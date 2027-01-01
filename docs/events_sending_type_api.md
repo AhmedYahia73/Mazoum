@@ -52,6 +52,9 @@ Content-Type: application/json
 - **Query Params:**
   - `page` (`integer`, اختياري): رقم الصفحة.
   - `search` (`string`, اختياري): بحث في العنوان أو العنوان التفصيلي أو الاسم أو اسم/رقم المستخدم.
+  - `date` (`date`, اختياري، `YYYY-MM-DD`): فلترة بتاريخ محدد (مثل `?date=2027-01-10`).
+  - `date_from` (`date`, اختياري، `YYYY-MM-DD`): فلترة من تاريخ معين (مثل `?date_from=2027-01-01`).
+  - `date_to` (`date`, اختياري، `YYYY-MM-DD`): فلترة إلى تاريخ معين (مثل `?date_to=2027-01-31`).
 - **Body:** لا يوجد.
 - **Response (`200 OK`):**
 
@@ -93,7 +96,7 @@ Content-Type: application/json
 
 ## 2. باقي قوائم العرض المفصولة حسب النوع
 
-جميع القوائم التالية أصبحت متاحة تحت `/admin/events/{type}/...` وتطبق نفس العزل حسب `sending_type` وتُرجع حقل `sending_type` في كل عنصر:
+جميع القوائم التالية أصبحت متاحة تحت `/admin/events/{type}/...` وتطبق نفس العزل حسب `sending_type` وتدعم فلترة التاريخ (`date`، `date_from`، `date_to` بصيغة `YYYY-MM-DD`) وتُرجع حقل `sending_type` في كل عنصر:
 
 | Endpoint | Method | الشرح |
 | :--- | :--- | :--- |

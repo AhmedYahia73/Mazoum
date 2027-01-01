@@ -61,6 +61,36 @@ class EventSendingTypeService
     }
 
     /**
+     * Apply optional date filters (date, date_from, date_to) to an Events list query.
+     */
+    public static function applyDateFilter(Builder $query, Request $request): Builder
+    {
+        if ($request->filled('date')) {
+            $query->whereDate('date', $request->query('date') ?? $request->input('date'));
+        }
+
+        if ($request->filled('date_from')) {
+            $query->whereDate('date', '>=', $request->query('date_from') ?? $request->input('date_from'));
+        }
+
+        if ($request->filled('date_to')) {
+            $query->whereDate('date', '<=', $request->query('date_to') ?? $request->input('date_to'));
+        }
+
+        return $query;
+    }
+
+    /**
+     * Apply both sending_type scope and optional date filters for list endpoints.
+     */
+    public static function applyListFilters(Builder $query, Request $request): Builder
+    {
+        self::applyScope($query, $request);
+
+        return self::applyDateFilter($query, $request);
+    }
+
+    /**
      * Return a scoped Events query (including trashed when requested).
      */
     public static function query(Request $request, bool $withTrashed = false): Builder
